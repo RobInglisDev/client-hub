@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui";
 import { business } from "@/lib/business";
 import { INVOICE_STATUSES, getInvoiceDetail } from "@/lib/data";
 import { formatDate, formatRand } from "@/lib/format";
+import { safeBack } from "@/lib/nav";
 import { InvoiceActions } from "./invoice-actions";
 
 export async function generateMetadata({
@@ -16,8 +17,15 @@ export async function generateMetadata({
   return { title: detail ? detail.invoice.invoice_number : "Invoice not found" };
 }
 
-export default async function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+export default async function InvoicePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ back?: string | string[] }>;
+}) {
+  const [{ id }, query] = await Promise.all([params, searchParams]);
+  const back = safeBack(query.back);
   const detail = await getInvoiceDetail(id);
   if (!detail) notFound();
   const { invoice, lines, client, project } = detail;
@@ -25,7 +33,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
 
   return (
     <>
-      <InvoiceActions id={invoice.id} paid={invoice.display_status === "paid"} />
+      <InvoiceActions id={invoice.id} paid={invoice.display_status === "paid"} back={back} />
 
       <article className="rounded-card border bg-card p-6 shadow-card sm:p-10 print:rounded-none print:border-0 print:p-0 print:shadow-none">
         <header className="flex flex-col gap-6 border-b pb-6 sm:flex-row sm:items-start sm:justify-between">
@@ -75,8 +83,12 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                 <dd className="font-medium sm:text-right">{formatDate(invoice.paid_date)}</dd>
               </>
             )}
-            <dt className="text-muted-foreground">Project</dt>
-            <dd className="font-medium sm:text-right">{project?.name ?? "Unknown"}</dd>
+            {project && (
+              <>
+                <dt className="text-muted-foreground">Project</dt>
+                <dd className="font-medium sm:text-right">{project.name}</dd>
+              </>
+            )}
           </dl>
         </section>
 

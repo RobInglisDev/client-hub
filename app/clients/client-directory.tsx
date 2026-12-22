@@ -26,6 +26,7 @@ import {
 } from "@/components/ui";
 import type { BadgeTone, Client, ClientStatus, InvoiceStatus, ProjectStatus } from "@/lib/model";
 import { formatDate, formatRand } from "@/lib/format";
+import { href } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 import { deleteClient, saveClient, type ClientFormState } from "./actions";
 
@@ -42,7 +43,7 @@ export type DirectoryInvoice = {
   id: string;
   client_id: string;
   invoice_number: string;
-  project_name: string;
+  project_name: string | null;
   due_date: string;
   total: number;
   status: { label: string; badge: BadgeTone; code: InvoiceStatus };
@@ -56,7 +57,16 @@ export type DirectoryApplication = {
   status: { label: string; badge: BadgeTone };
 };
 
-type Panel = { kind: "add" } | { kind: "edit"; id: string } | { kind: "view"; id: string } | null;
+export type ClientTab = "projects" | "applications" | "invoices";
+
+const rowLink =
+  "flex min-h-11 items-center justify-between gap-3 rounded py-3 outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-primary";
+
+type Panel =
+  | { kind: "add" }
+  | { kind: "edit"; id: string; fromView?: boolean }
+  | { kind: "view"; id: string }
+  | null;
 
 export function ClientDirectory({
   clients,
@@ -64,16 +74,20 @@ export function ClientDirectory({
   projects,
   invoices,
   applications,
+  initialOpen,
+  initialTab,
 }: {
   clients: Client[];
   statuses: ClientStatus[];
   projects: DirectoryProject[];
   invoices: DirectoryInvoice[];
   applications: DirectoryApplication[];
+  initialOpen?: string;
+  initialTab?: ClientTab;
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<string>("all");
-  const [panel, setPanel] = useState<Panel>(null);
+  const [panel, setPanel] = useState<Panel>(initialOpen ? { kind: "view", id: initialOpen } : null);
   const [toDelete, setToDelete] = useState<Client | null>(null);
   const [notice, setNotice] = useNotice();
 
@@ -110,6 +124,11 @@ export function ClientDirectory({
       );
     });
   }, [clients, query, filter]);
+
+  /** After editing from the client's details, go back to the details. */
+  function closeForm() {
+    setPanel(panel?.kind === "edit" && panel.fromView ? { kind: "view", id: panel.id } : null);
+  }
 
   function menuItems(c: Client): RowMenuItem[] {
     return [
@@ -319,7 +338,7 @@ export function ClientDirectory({
 
       <Sheet
         open={panel?.kind === "add" || (panel?.kind === "edit" && !!panelClient)}
-        onClose={() => setPanel(null)}
+        onClose={closeForm}
         title={panel?.kind === "edit" ? "Edit client" : "Add client"}
         description={
           panel?.kind === "edit" ? panelClient?.company_name : "Fields marked * are required."
@@ -330,9 +349,9 @@ export function ClientDirectory({
             key={panel.kind === "edit" ? panel.id : "new"}
             client={panel.kind === "edit" ? panelClient : undefined}
             statuses={statuses}
-            onCancel={() => setPanel(null)}
+            onCancel={closeForm}
             onSaved={(message) => {
-              setPanel(null);
+              closeForm();
               setNotice({ text: message, tone: "ok" });
             }}
           />
@@ -365,7 +384,7 @@ export function ClientDirectory({
               <button
                 type="button"
                 className={buttonClass()}
-                onClick={() => setPanel({ kind: "edit", id: panelClient.id })}
+                onClick={() => setPanel({ kind: "edit", id: panelClient.id, fromView: true })}
               >
                 <Pencil className="size-4" aria-hidden="true" />
                 Edit client
@@ -381,6 +400,7 @@ export function ClientDirectory({
             projects={projects.filter((p) => p.client_id === panelClient.id)}
             invoices={invoices.filter((i) => i.client_id === panelClient.id)}
             applications={applications.filter((a) => a.client_id === panelClient.id)}
+            initialTab={panelClient.id === initialOpen ? initialTab : undefined}
           />
         )}
       </Sheet>
@@ -556,13 +576,26 @@ function ClientDetail({
   projects,
   invoices,
   applications,
+  initialTab,
 }: {
   client: Client;
   projects: DirectoryProject[];
   invoices: DirectoryInvoice[];
   applications: DirectoryApplication[];
+  initialTab?: ClientTab;
 }) {
-  const [tab, setTab] = useState<"projects" | "applications" | "invoices">("projects");
+  const [tab, setTab] = useState<ClientTab>(initialTab ?? "projects");
+  // Every link from this panel brings you back to this client, on the same tab.
+  const self = (t: ClientTab) => href("/clients", { open: client.id, tab: t });
+  const newHref: Record<ClientTab, string> = {
+    projects: href("/projects", { new: "1", client: client.id, back: self("projects") }),
+    applications: href("/applications", {
+      new: "1",
+      client: client.id,
+      back: self("applications"),
+    }),
+    invoices: href("/invoices", { new: "1", client: client.id, back: self("invoices") }),
+  };
   const billed = invoices.reduce((t, i) => t + i.total, 0);
   const outstanding = invoices
     .filter((i) => i.status.code !== "paid")
@@ -651,23 +684,42 @@ function ClientDetail({
         </div>
 
         <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="pt-3">
+          <div className="flex justify-end">
+            <Link href={newHref[tab]} className={buttonClass("secondary")}>
+              <Plus className="size-4" aria-hidden="true" />
+              {tab === "projects"
+                ? "New project"
+                : tab === "applications"
+                  ? "New app"
+                  : "New invoice"}
+            </Link>
+          </div>
           {tab === "projects" ? (
             projects.length === 0 ? (
               <p className="py-6 text-center text-sm text-muted-foreground">
-                No projects for this client yet. Add one on the Projects page.
+                No projects for this client yet.
               </p>
             ) : (
               <ul className="flex flex-col divide-y">
                 {projects.map((p) => (
-                  <li key={p.id} className="flex items-center justify-between gap-3 py-3">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold">{p.name}</p>
-                      <p className="text-xs text-muted-foreground">
-                        Due {formatDate(p.due_date)}
-                        {p.budget !== null && ` · ${formatRand(p.budget)}`}
-                      </p>
-                    </div>
-                    <Badge tone={p.status.badge}>{p.status.label}</Badge>
+                  <li key={p.id}>
+                    <Link
+                      href={href("/projects", { open: p.id, back: self("projects") })}
+                      className={rowLink}
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-semibold">{p.name}</span>
+                        <span className="block text-xs text-muted-foreground">
+                          {[
+                            p.due_date ? `Due ${formatDate(p.due_date)}` : "No due date",
+                            p.budget !== null ? formatRand(p.budget) : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                      </span>
+                      <Badge tone={p.status.badge}>{p.status.label}</Badge>
+                    </Link>
                   </li>
                 ))}
               </ul>
@@ -675,15 +727,15 @@ function ClientDetail({
           ) : tab === "applications" ? (
             applications.length === 0 ? (
               <p className="py-6 text-center text-sm text-muted-foreground">
-                No applications for this client yet. Add one on the Applications page.
+                No applications for this client yet.
               </p>
             ) : (
               <ul className="flex flex-col divide-y">
                 {applications.map((a) => (
                   <li key={a.id}>
                     <Link
-                      href={`/applications?open=${a.id}`}
-                      className="flex min-h-11 items-center justify-between gap-3 rounded py-3 outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-primary"
+                      href={href("/applications", { open: a.id, back: self("applications") })}
+                      className={rowLink}
                     >
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-semibold">{a.name}</span>
@@ -704,15 +756,15 @@ function ClientDetail({
               {invoices.map((i) => (
                 <li key={i.id}>
                   <Link
-                    href={`/invoices/${i.id}`}
-                    className="flex items-center justify-between gap-3 rounded py-3 outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-primary"
+                    href={href(`/invoices/${i.id}`, { back: self("invoices") })}
+                    className={rowLink}
                   >
                     <span className="min-w-0">
                       <span className="block text-sm font-semibold">
                         {i.invoice_number} · {formatRand(i.total)}
                       </span>
                       <span className="block truncate text-xs text-muted-foreground">
-                        {i.project_name} · due {formatDate(i.due_date)}
+                        {i.project_name ?? "No project"} · due {formatDate(i.due_date)}
                       </span>
                     </span>
                     <Badge tone={i.status.badge}>{i.status.label}</Badge>

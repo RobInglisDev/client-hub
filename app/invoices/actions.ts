@@ -7,13 +7,15 @@ import { db } from "@/lib/supabase";
 /*
   Invoice create, edit, delete and paid/unpaid.
   No VAT: the total is simply the sum of the lines, worked out by the database.
-  The client always comes from the chosen project (a database rule), and numbers are given by the database.
+  Every invoice has a client; the project is optional. With a project, the database takes the
+  client from the project. Numbers are given by the database.
 */
 
 export type InvoiceLineInput = { description: string; quantity: string; unit_price: string };
 
 export type InvoiceInput = {
   id?: string;
+  client_id: string;
   project_id: string;
   issue_date: string;
   due_date: string;
@@ -25,7 +27,9 @@ export type InvoiceResult = {
   ok: boolean;
   message: string;
   id?: string;
-  fieldErrors?: Partial<Record<"project_id" | "issue_date" | "due_date" | "lines", string>>;
+  fieldErrors?: Partial<
+    Record<"client_id" | "project_id" | "issue_date" | "due_date" | "lines", string>
+  >;
   lineErrors?: Record<number, string>;
 };
 
@@ -47,7 +51,7 @@ export async function saveInvoice(input: InvoiceInput): Promise<InvoiceResult> {
   const fieldErrors: InvoiceResult["fieldErrors"] = {};
   const lineErrors: Record<number, string> = {};
 
-  if (!input.project_id) fieldErrors.project_id = "Choose a project.";
+  if (!input.client_id) fieldErrors.client_id = "Choose a client.";
   if (!DATE.test(input.issue_date)) fieldErrors.issue_date = "Enter the issue date.";
   if (!DATE.test(input.due_date)) fieldErrors.due_date = "Enter the due date.";
   else if (DATE.test(input.issue_date) && input.due_date < input.issue_date)
@@ -77,7 +81,8 @@ export async function saveInvoice(input: InvoiceInput): Promise<InvoiceResult> {
   }
 
   const header = {
-    project_id: input.project_id,
+    client_id: input.client_id,
+    project_id: input.project_id || null,
     issue_date: input.issue_date,
     due_date: input.due_date,
     notes: input.notes.trim() || null,
@@ -117,8 +122,7 @@ function failed(what: string, error: { message: string; code?: string } | null):
   if (error?.code === "23503") {
     return {
       ok: false,
-      message: "That project no longer exists. Choose another one.",
-      fieldErrors: { project_id: "Choose a project." },
+      message: "That client or project no longer exists. Choose another one.",
     };
   }
   return { ok: false, message: `Could not ${what} the invoice. Please try again.` };

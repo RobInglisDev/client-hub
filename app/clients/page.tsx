@@ -1,6 +1,8 @@
 import { APP_STATUSES, APP_TYPES, getAll, INVOICE_STATUSES, PROJECT_STATUSES } from "@/lib/data";
+import { one } from "@/lib/nav";
 import {
   ClientDirectory,
+  type ClientTab,
   type DirectoryApplication,
   type DirectoryInvoice,
   type DirectoryProject,
@@ -8,8 +10,18 @@ import {
 
 export const metadata = { title: "Clients" };
 
-export default async function ClientsPage() {
-  const { clients, statuses, projects, invoices, applications, projectById } = await getAll();
+const TABS: ClientTab[] = ["projects", "applications", "invoices"];
+
+export default async function ClientsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const [{ clients, statuses, projects, invoices, applications, projectById }, params] =
+    await Promise.all([getAll(), searchParams]);
+  // Links back from other screens: ?open=<client id>&tab=projects|applications|invoices
+  const open = one(params.open);
+  const tab = one(params.tab) as ClientTab | undefined;
 
   const directoryProjects: DirectoryProject[] = projects.map((p) => ({
     id: p.id,
@@ -24,7 +36,7 @@ export default async function ClientsPage() {
     id: i.id,
     client_id: i.client_id,
     invoice_number: i.invoice_number,
-    project_name: projectById.get(i.project_id)?.name ?? "Unknown project",
+    project_name: i.project_id ? (projectById.get(i.project_id)?.name ?? null) : null,
     due_date: i.due_date,
     total: i.total,
     status: { code: i.display_status, ...INVOICE_STATUSES[i.display_status] },
@@ -45,6 +57,8 @@ export default async function ClientsPage() {
       projects={directoryProjects}
       invoices={directoryInvoices}
       applications={directoryApplications}
+      initialOpen={clients.some((c) => c.id === open) ? open : undefined}
+      initialTab={tab && TABS.includes(tab) ? tab : undefined}
     />
   );
 }

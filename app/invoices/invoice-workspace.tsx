@@ -43,28 +43,50 @@ import {
   type InvoiceResult,
 } from "./actions";
 
-type ProjectOption = { id: string; name: string; client_id: string; client_name: string };
-type Panel = { kind: "add" } | { kind: "edit"; id: string } | null;
+type ProjectOption = { id: string; name: string; client_id: string };
+type ClientOption = { id: string; company_name: string };
+export type InvoicePreset = { clientId?: string; projectId?: string };
+export type InvoicePanel =
+  { kind: "add"; preset?: InvoicePreset } | { kind: "edit"; id: string } | null;
+type Panel = InvoicePanel;
 type Filter = "all" | InvoiceStatus;
 
 export function InvoiceWorkspace({
   invoices,
   lines,
   projects,
+  clients,
+  initialPanel = null,
+  back,
 }: {
   invoices: Invoice[];
   lines: InvoiceLine[];
   projects: ProjectOption[];
+  clients: ClientOption[];
+  initialPanel?: Panel;
+  /** Where to go when the panel that was opened from a link is closed. */
+  back?: string;
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
-  const [panel, setPanel] = useState<Panel>(null);
+  const [panel, setPanel] = useState<Panel>(initialPanel);
+  const [returnTo, setReturnTo] = useState(back);
   const [toDelete, setToDelete] = useState<Invoice | null>(null);
   const [notice, setNotice] = useNotice();
   const [, startTransition] = useTransition();
   const router = useRouter();
 
   const projectById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
+  const clientName = useMemo(() => new Map(clients.map((c) => [c.id, c.company_name])), [clients]);
+
+  /** Close the panel, going back to the screen it was opened from, if any. */
+  function closePanel() {
+    setPanel(null);
+    if (returnTo) {
+      setReturnTo(undefined);
+      router.push(returnTo);
+    }
+  }
 
   const counts = useMemo(() => {
     const c: Record<Filter, number> = { all: invoices.length, pending: 0, overdue: 0, paid: 0 };
@@ -77,12 +99,12 @@ export function InvoiceWorkspace({
     return invoices.filter((i) => {
       if (filter !== "all" && i.display_status !== filter) return false;
       if (!q) return true;
-      const p = projectById.get(i.project_id);
-      return [i.invoice_number, p?.name ?? "", p?.client_name ?? ""].some((v) =>
+      const p = i.project_id ? projectById.get(i.project_id) : undefined;
+      return [i.invoice_number, p?.name ?? "", clientName.get(i.client_id) ?? ""].some((v) =>
         v.toLowerCase().includes(q),
       );
     });
-  }, [invoices, query, filter, projectById]);
+  }, [invoices, query, filter, projectById, clientName]);
 
   const outstanding = invoices
     .filter((i) => i.display_status !== "paid")
@@ -121,7 +143,7 @@ export function InvoiceWorkspace({
       type="button"
       className={buttonClass()}
       onClick={() => setPanel({ kind: "add" })}
-      disabled={projects.length === 0}
+      disabled={clients.length === 0}
     >
       <Plus className="size-4" aria-hidden="true" />
       New invoice
@@ -210,20 +232,20 @@ export function InvoiceWorkspace({
           <>
             <MobileList label="Invoices">
               {visible.map((i) => {
-                const p = projectById.get(i.project_id);
+                const p = i.project_id ? projectById.get(i.project_id) : undefined;
                 const status = INVOICE_STATUSES[i.display_status];
                 return (
                   <MobileCard
                     key={i.id}
                     title={i.invoice_number}
-                    subtitle={p?.client_name ?? "Unknown client"}
+                    subtitle={clientName.get(i.client_id) ?? "Unknown client"}
                     href={`/invoices/${i.id}`}
                     badge={<Badge tone={status.badge}>{status.label}</Badge>}
                     menu={<RowMenu label={i.invoice_number} items={menuItems(i)} />}
                     fields={[
                       { label: "Total", value: formatRand(i.total) },
                       { label: "Due", value: formatDate(i.due_date) },
-                      { label: "Project", value: p?.name ?? "Unknown", wide: true },
+                      { label: "Project", value: p?.name ?? "No project", wide: true },
                     ]}
                   />
                 );
@@ -261,7 +283,7 @@ export function InvoiceWorkspace({
                 </thead>
                 <tbody>
                   {visible.map((i) => {
-                    const p = projectById.get(i.project_id);
+                    const p = i.project_id ? projectById.get(i.project_id) : undefined;
                     const status = INVOICE_STATUSES[i.display_status];
                     return (
                       <tr key={i.id} className="transition-colors hover:bg-muted/50">
@@ -273,8 +295,8 @@ export function InvoiceWorkspace({
                             {i.invoice_number}
                           </Link>
                         </th>
-                        <td className={td}>{p?.client_name ?? "Unknown"}</td>
-                        <td className={td}>{p?.name ?? "Unknown"}</td>
+                        <td className={td}>{clientName.get(i.client_id) ?? "Unknown"}</td>
+                        <td className={td}>{p?.name ?? "No project"}</td>
                         <td className={td}>{formatDate(i.issue_date)}</td>
                         <td className={td}>{formatDate(i.due_date)}</td>
                         <td className={`${tdStrong} text-right`}>{formatRand(i.total)}</td>
@@ -296,7 +318,7 @@ export function InvoiceWorkspace({
 
       <Sheet
         open={panel?.kind === "add" || (panel?.kind === "edit" && !!editing)}
-        onClose={() => setPanel(null)}
+        onClose={closePanel}
         wide
         title={
           panel?.kind === "edit" ? `Edit ${editing?.invoice_number ?? "invoice"}` : "New invoice"
@@ -313,9 +335,11 @@ export function InvoiceWorkspace({
             invoice={editing}
             lines={editing ? lines.filter((l) => l.invoice_id === editing.id) : []}
             projects={projects}
-            onCancel={() => setPanel(null)}
+            clients={clients}
+            preset={panel.kind === "add" ? panel.preset : undefined}
+            onCancel={closePanel}
             onSaved={(message) => {
-              setPanel(null);
+              closePanel();
               setNotice({ text: message, tone: "ok" });
             }}
           />
@@ -361,16 +385,26 @@ export function InvoiceForm({
   invoice,
   lines,
   projects,
+  clients,
+  preset,
   onCancel,
   onSaved,
 }: {
   invoice?: Invoice;
   lines: InvoiceLine[];
   projects: ProjectOption[];
+  clients: ClientOption[];
+  /** Fills in (and locks) the client, and optionally the project, when started from a client or project. */
+  preset?: InvoicePreset;
   onCancel: () => void;
   onSaved: (message: string) => void;
 }) {
-  const [projectId, setProjectId] = useState(invoice?.project_id ?? "");
+  const presetProject = preset?.projectId
+    ? projects.find((p) => p.id === preset.projectId)
+    : undefined;
+  const lockedClient = preset?.clientId ?? presetProject?.client_id;
+  const [clientId, setClientId] = useState(invoice?.client_id ?? lockedClient ?? "");
+  const [projectId, setProjectId] = useState(invoice?.project_id ?? presetProject?.id ?? "");
   const [issueDate, setIssueDate] = useState(invoice?.issue_date ?? todayISO());
   const [dueDate, setDueDate] = useState(
     invoice?.due_date ?? addDays(todayISO(), PAYMENT_TERMS_DAYS),
@@ -390,17 +424,10 @@ export function InvoiceForm({
   const [result, setResult] = useState<InvoiceResult | null>(null);
   const [pending, startTransition] = useTransition();
 
-  const project = projects.find((p) => p.id === projectId);
+  const clientProjects = projects.filter((p) => p.client_id === clientId);
   const total = draft.reduce((t, l) => t + lineAmount(l), 0);
   const errors = result?.fieldErrors ?? {};
   const lineErrors = result?.lineErrors ?? {};
-
-  // Group the project list by client so the right one is easy to find.
-  const groups = useMemo(() => {
-    const m = new Map<string, ProjectOption[]>();
-    for (const p of projects) m.set(p.client_name, [...(m.get(p.client_name) ?? []), p]);
-    return [...m.entries()].sort(([a], [b]) => a.localeCompare(b));
-  }, [projects]);
 
   function update(key: number, change: Partial<InvoiceLineInput>) {
     setDraft((d) => d.map((l) => (l.key === key ? { ...l, ...change } : l)));
@@ -411,6 +438,7 @@ export function InvoiceForm({
     startTransition(async () => {
       const r = await saveInvoice({
         id: invoice?.id,
+        client_id: clientId,
         project_id: projectId,
         issue_date: issueDate,
         due_date: dueDate,
@@ -437,31 +465,54 @@ export function InvoiceForm({
         </p>
       )}
 
+      <Field label="Client" name="client_id" required error={errors.client_id}>
+        <select
+          id="f-client_id"
+          value={clientId}
+          onChange={(e) => {
+            setClientId(e.target.value);
+            setProjectId("");
+          }}
+          disabled={!!lockedClient && !invoice}
+          className={inputClass}
+          {...errorProps("client_id", errors.client_id)}
+        >
+          <option value="" disabled>
+            Choose a client
+          </option>
+          {clients.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.company_name}
+            </option>
+          ))}
+        </select>
+      </Field>
+
       <Field
         label="Project"
         name="project_id"
-        required
         error={errors.project_id}
-        hint={project ? `Billed to ${project.client_name}` : "The client comes from the project."}
+        hint={
+          !clientId
+            ? "Choose a client first."
+            : clientProjects.length === 0
+              ? "This client has no projects. That's fine: projects are optional."
+              : "Optional. Leave as No project for small jobs or monthly support."
+        }
       >
         <select
           id="f-project_id"
           value={projectId}
           onChange={(e) => setProjectId(e.target.value)}
+          disabled={!clientId}
           className={inputClass}
           {...errorProps("project_id", errors.project_id)}
         >
-          <option value="" disabled>
-            Choose a project
-          </option>
-          {groups.map(([client, list]) => (
-            <optgroup key={client} label={client}>
-              {list.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </optgroup>
+          <option value="">No project</option>
+          {clientProjects.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
           ))}
         </select>
       </Field>
