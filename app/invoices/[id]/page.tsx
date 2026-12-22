@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Source_Sans_3, Source_Serif_4 } from "next/font/google";
 import { Badge } from "@/components/ui";
-import { business } from "@/lib/business";
-import { INVOICE_STATUSES, getInvoiceDetail } from "@/lib/data";
+import { invoiceText, placeholderBusiness } from "@/lib/business";
+import { INVOICE_STATUSES, getBusinessProfile, getInvoiceDetail } from "@/lib/data";
 import { formatRand } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { safeBack } from "@/lib/nav";
@@ -52,8 +52,15 @@ export default async function InvoicePage({
 }) {
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const back = safeBack(query.back);
-  const detail = await getInvoiceDetail(id);
+  const [detail, profile] = await Promise.all([getInvoiceDetail(id), getBusinessProfile()]);
   if (!detail) notFound();
+  const business = profile ?? placeholderBusiness;
+  const bank = [
+    { label: "Bank", value: business.bank_name },
+    { label: "Account name", value: business.account_name },
+    { label: "Account number", value: business.account_number },
+    { label: "Branch code", value: business.branch_code },
+  ];
   const { invoice, lines, client, project } = detail;
   const status = INVOICE_STATUSES[invoice.display_status];
 
@@ -223,7 +230,7 @@ export default async function InvoicePage({
             <div className="sm:w-[300px] print:w-[300px]">
               <h2 className={cn(heading, "mb-2")}>Payment by EFT</h2>
               <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-5 gap-y-1 text-sm">
-                {business.bank
+                {bank
                   .filter((b) => b.value)
                   .map((b) => (
                     <div key={b.label} className="contents">
@@ -241,14 +248,14 @@ export default async function InvoicePage({
                 Payment is due in full by {formatLongDate(invoice.due_date)}. Please use the invoice
                 number as your reference.
               </p>
-              {business.fraudNote && (
-                <p className="pt-2 text-[13px] text-muted-foreground">{business.fraudNote}</p>
+              {invoiceText.fraudNote && (
+                <p className="pt-2 text-[13px] text-muted-foreground">{invoiceText.fraudNote}</p>
               )}
             </div>
           </section>
 
           <footer className="mt-8 flex justify-between gap-4 border-t border-foreground pt-3 text-[13px] text-muted-foreground">
-            <span>{business.thanks}</span>
+            <span>{invoiceText.thanks}</span>
             <span>{invoice.invoice_number}</span>
           </footer>
         </div>

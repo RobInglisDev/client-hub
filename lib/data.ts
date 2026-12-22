@@ -1,6 +1,7 @@
 import "server-only";
 
 import { connection } from "next/server";
+import type { BusinessProfile } from "@/lib/business";
 import { db } from "@/lib/supabase";
 
 export * from "@/lib/model";
@@ -109,6 +110,17 @@ export async function getInvoiceLines(invoiceIds?: string[]): Promise<InvoiceLin
     unit_price: Number(l.unit_price),
     amount: Number(l.amount),
   }));
+}
+
+/** Rob's business details for invoices, or null if they haven't been entered. */
+export async function getBusinessProfile(): Promise<BusinessProfile | null> {
+  await connection();
+  const { data, error } = await db()
+    .from("business_profile")
+    .select("name, address, phone, email, bank_name, account_name, account_number, branch_code")
+    .maybeSingle();
+  if (error) fail("business details", error);
+  return (data as BusinessProfile | null) ?? null;
 }
 
 /** One invoice with its lines, project and client, or null if it doesn't exist. */
