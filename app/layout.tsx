@@ -49,7 +49,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </div>
             <SidebarNav />
             <p className="mt-auto px-3 text-xs text-sidebar-foreground/70">
-              First build · sample data
+              Live data · no login yet
             </p>
           </aside>
           <header className="sticky top-0 z-10 flex flex-col gap-3 bg-sidebar px-4 pt-3 pb-2 md:hidden print:!hidden">
