@@ -2,13 +2,19 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { FileText, FolderKanban, LayoutDashboard, Users } from "lucide-react";
+import { AppWindow, FileText, FolderKanban, LayoutDashboard, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export const NAV_ITEMS = [
+export const NAV_ITEMS: {
+  href: string;
+  label: string;
+  short?: string;
+  icon: typeof Users;
+}[] = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/clients", label: "Clients", icon: Users },
   { href: "/projects", label: "Projects", icon: FolderKanban },
+  { href: "/applications", label: "Applications", short: "Apps", icon: AppWindow },
   { href: "/invoices", label: "Invoices", icon: FileText },
 ];
 
@@ -48,8 +54,8 @@ export function SidebarNav() {
 export function MobileNav() {
   const pathname = usePathname();
   return (
-    <nav aria-label="Main" className="grid grid-cols-4 gap-1">
-      {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
+    <nav aria-label="Main" className="grid grid-cols-5 gap-1">
+      {NAV_ITEMS.map(({ href, label, short, icon: Icon }) => {
         const active = isActive(pathname, href);
         return (
           <Link
@@ -64,7 +70,14 @@ export function MobileNav() {
             )}
           >
             <Icon className="size-4" aria-hidden="true" />
-            {label}
+            {short ? (
+              <>
+                <span aria-hidden="true">{short}</span>
+                <span className="sr-only">{label}</span>
+              </>
+            ) : (
+              label
+            )}
           </Link>
         );
       })}

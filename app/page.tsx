@@ -6,6 +6,8 @@ import {
   CardHeader,
   EmptyState,
   PageHeader,
+  MobileCard,
+  MobileList,
   TableScroll,
   td,
   tdStrong,
@@ -50,7 +52,7 @@ function StatCard({
 }
 
 export default async function DashboardPage() {
-  const { clients, projects, invoices, clientById } = await getAll();
+  const { clients, projects, invoices, applications, clientById } = await getAll();
 
   const sum = (status: string) =>
     invoices.filter((i) => i.display_status === status).reduce((t, i) => t + i.total, 0);
@@ -64,6 +66,7 @@ export default async function DashboardPage() {
   const activeClients = clients.filter((c) => c.status === "active").length;
   const ongoing = projects.filter((p) => p.status === "in_progress");
   const recent = invoices.slice(0, 6);
+  const liveApps = applications.filter((a) => a.status === "live").length;
 
   return (
     <>
@@ -103,7 +106,7 @@ export default async function DashboardPage() {
         <StatCard
           label="Active clients"
           value={String(activeClients)}
-          sub={`${clients.length} clients in total`}
+          sub={`${clients.length} clients · ${liveApps} ${liveApps === 1 ? "app" : "apps"} live`}
           icon={Users}
           chip="green"
         />
@@ -125,52 +128,72 @@ export default async function DashboardPage() {
           {recent.length === 0 ? (
             <EmptyState title="No invoices yet" body="Invoices you create will show here." />
           ) : (
-            <TableScroll>
-              <table className="w-full border-separate border-spacing-0 [&_tbody_tr:last-child_td]:border-b-0">
-                <thead>
-                  <tr>
-                    <th scope="col" className={th}>
-                      Invoice
-                    </th>
-                    <th scope="col" className={th}>
-                      Client
-                    </th>
-                    <th scope="col" className={th}>
-                      Due
-                    </th>
-                    <th scope="col" className={`${th} text-right`}>
-                      Amount
-                    </th>
-                    <th scope="col" className={th}>
-                      Status
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {recent.map((i) => {
-                    const s = INVOICE_STATUSES[i.display_status];
-                    return (
-                      <tr key={i.id}>
-                        <td className={tdStrong}>
-                          <Link
-                            href={`/invoices/${i.id}`}
-                            className="rounded outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-primary"
-                          >
-                            {i.invoice_number}
-                          </Link>
-                        </td>
-                        <td className={td}>{clientById.get(i.client_id)?.company_name}</td>
-                        <td className={td}>{formatDate(i.due_date)}</td>
-                        <td className={`${tdStrong} text-right`}>{formatRand(i.total)}</td>
-                        <td className={td}>
-                          <Badge tone={s.badge}>{s.label}</Badge>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </TableScroll>
+            <>
+              <MobileList label="Recent invoices">
+                {recent.map((i) => {
+                  const st = INVOICE_STATUSES[i.display_status];
+                  return (
+                    <MobileCard
+                      key={i.id}
+                      title={i.invoice_number}
+                      subtitle={clientById.get(i.client_id)?.company_name}
+                      href={`/invoices/${i.id}`}
+                      badge={<Badge tone={st.badge}>{st.label}</Badge>}
+                      fields={[
+                        { label: "Amount", value: formatRand(i.total) },
+                        { label: "Due", value: formatDate(i.due_date) },
+                      ]}
+                    />
+                  );
+                })}
+              </MobileList>
+              <TableScroll>
+                <table className="w-full border-separate border-spacing-0 [&_tbody_tr:last-child_td]:border-b-0">
+                  <thead>
+                    <tr>
+                      <th scope="col" className={th}>
+                        Invoice
+                      </th>
+                      <th scope="col" className={th}>
+                        Client
+                      </th>
+                      <th scope="col" className={th}>
+                        Due
+                      </th>
+                      <th scope="col" className={`${th} text-right`}>
+                        Amount
+                      </th>
+                      <th scope="col" className={th}>
+                        Status
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {recent.map((i) => {
+                      const s = INVOICE_STATUSES[i.display_status];
+                      return (
+                        <tr key={i.id}>
+                          <td className={tdStrong}>
+                            <Link
+                              href={`/invoices/${i.id}`}
+                              className="rounded outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-primary"
+                            >
+                              {i.invoice_number}
+                            </Link>
+                          </td>
+                          <td className={td}>{clientById.get(i.client_id)?.company_name}</td>
+                          <td className={td}>{formatDate(i.due_date)}</td>
+                          <td className={`${tdStrong} text-right`}>{formatRand(i.total)}</td>
+                          <td className={td}>
+                            <Badge tone={s.badge}>{s.label}</Badge>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </TableScroll>
+            </>
           )}
         </Card>
 

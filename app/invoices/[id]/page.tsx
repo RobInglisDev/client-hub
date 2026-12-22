@@ -80,8 +80,22 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
           </dl>
         </section>
 
-        <div className="relative overflow-x-auto">
-          <table className="mt-6 w-full min-w-[480px] text-sm">
+        <ul aria-label="Invoice lines" className="mt-6 divide-y border-y sm:hidden print:hidden">
+          {lines.map((l) => (
+            <li key={l.id} className="flex items-start justify-between gap-3 py-3 text-sm">
+              <div className="min-w-0">
+                <p className="font-medium">{l.description}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {l.quantity} × {formatRand(l.unit_price)}
+                </p>
+              </div>
+              <p className="font-semibold whitespace-nowrap">{formatRand(l.amount)}</p>
+            </li>
+          ))}
+        </ul>
+
+        <div className="hidden sm:block print:block">
+          <table className="mt-6 w-full text-sm">
             <thead>
               <tr className="border-b text-left text-xs text-muted-foreground">
                 <th scope="col" className="py-2 pr-3 font-semibold">

@@ -1,4 +1,5 @@
 import type * as React from "react";
+import Link from "next/link";
 import type { BadgeTone } from "@/lib/data";
 import { cn } from "@/lib/utils";
 
@@ -58,9 +59,74 @@ export function PageHeader({
   );
 }
 
-/** Wraps a data table so wide tables scroll sideways inside their card on a phone. */
+/** Wraps a data table. Tables show from tablet width up; phones get a MobileList instead. */
 export function TableScroll({ children }: { children: React.ReactNode }) {
-  return <div className="relative overflow-x-auto">{children}</div>;
+  return <div className="relative hidden overflow-x-auto md:block">{children}</div>;
+}
+
+/** Phone version of a table: one card per record, stacked, no sideways scrolling. */
+export function MobileList({ children, label }: { children: React.ReactNode; label?: string }) {
+  return (
+    <ul aria-label={label} className="divide-y md:hidden">
+      {children}
+    </ul>
+  );
+}
+
+export type MobileField = { label: string; value: React.ReactNode; wide?: boolean };
+
+/** One record on a phone. Tapping anywhere on it opens the record (href or onOpen). */
+export function MobileCard({
+  title,
+  subtitle,
+  badge,
+  menu,
+  fields = [],
+  href,
+  onOpen,
+}: {
+  title: React.ReactNode;
+  subtitle?: React.ReactNode;
+  badge?: React.ReactNode;
+  menu?: React.ReactNode;
+  fields?: MobileField[];
+  href?: string;
+  onOpen?: () => void;
+}) {
+  const titleClass =
+    "rounded text-left text-[15px] font-semibold text-foreground outline-none after:absolute after:inset-0 after:content-[''] focus-visible:ring-2 focus-visible:ring-primary";
+  return (
+    <li className="relative px-4 py-3.5 transition-colors active:bg-muted/60">
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          {href ? (
+            <Link href={href} className={titleClass}>
+              {title}
+            </Link>
+          ) : onOpen ? (
+            <button type="button" onClick={onOpen} className={titleClass}>
+              {title}
+            </button>
+          ) : (
+            <p className="text-[15px] font-semibold">{title}</p>
+          )}
+          {subtitle && <p className="mt-0.5 truncate text-sm text-muted-foreground">{subtitle}</p>}
+        </div>
+        {badge && <div className="shrink-0 pt-0.5">{badge}</div>}
+        {menu && <div className="relative z-10 -my-2 -mr-2 shrink-0">{menu}</div>}
+      </div>
+      {fields.length > 0 && (
+        <dl className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-2 text-sm [&_a]:relative [&_a]:z-10">
+          {fields.map((f) => (
+            <div key={f.label} className={f.wide ? "col-span-2 min-w-0" : "min-w-0"}>
+              <dt className="text-xs text-muted-foreground">{f.label}</dt>
+              <dd className="truncate font-medium">{f.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </li>
+  );
 }
 
 export const th =

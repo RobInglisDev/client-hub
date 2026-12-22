@@ -24,6 +24,25 @@ export type Project = {
   due_date: string | null;
   budget: number | null;
   notes: string | null;
+  application_id: string | null;
+  stage: ProjectStage;
+};
+
+export type ProjectStage = "design" | "build" | "test" | "deploy" | "hypercare" | "done";
+
+export type AppType = "web" | "phone" | "other";
+export type AppStatus = "in_development" | "live" | "retired";
+
+export type Application = {
+  id: string;
+  client_id: string;
+  name: string;
+  app_type: AppType;
+  status: AppStatus;
+  live_url: string | null;
+  code_url: string | null;
+  go_live_date: string | null;
+  notes: string | null;
 };
 
 export type InvoiceStatus = "paid" | "pending" | "overdue";
@@ -56,6 +75,27 @@ export const PROJECT_STATUSES: Record<ProjectStatus, { label: string; badge: Bad
   in_progress: { label: "In progress", badge: "warning" },
   on_hold: { label: "On hold", badge: "neutral" },
   completed: { label: "Completed", badge: "success" },
+};
+
+export const PROJECT_STAGES: Record<ProjectStage, { label: string }> = {
+  design: { label: "Design" },
+  build: { label: "Build" },
+  test: { label: "Test" },
+  deploy: { label: "Deploy" },
+  hypercare: { label: "Hypercare" },
+  done: { label: "Done" },
+};
+
+export const APP_STATUSES: Record<AppStatus, { label: string; badge: BadgeTone }> = {
+  in_development: { label: "In development", badge: "info" },
+  live: { label: "Live", badge: "success" },
+  retired: { label: "Retired", badge: "neutral" },
+};
+
+export const APP_TYPES: Record<AppType, { label: string }> = {
+  web: { label: "Web" },
+  phone: { label: "Phone" },
+  other: { label: "Other" },
 };
 
 export const INVOICE_STATUSES: Record<InvoiceStatus, { label: string; badge: BadgeTone }> = {
