@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import type * as React from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -27,6 +27,7 @@ export function Sheet({
   wide?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
 
   useEffect(() => {
     const dialog = ref.current;
@@ -47,7 +48,7 @@ export function Sheet({
         // A click on the dimmed backdrop (the dialog element itself) closes the panel.
         if (e.target === ref.current) onClose();
       }}
-      aria-labelledby="sheet-title"
+      aria-labelledby={titleId}
       className={cn(
         "fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-dvh w-full max-w-full bg-card p-0 text-foreground shadow-hero",
         "backdrop:bg-foreground/40 open:flex open:flex-col",
@@ -57,7 +58,7 @@ export function Sheet({
     >
       <div className="flex items-start justify-between gap-3 border-b px-5 py-4">
         <div className="min-w-0">
-          <h2 id="sheet-title" className="text-lg font-bold">
+          <h2 id={titleId} className="text-lg font-bold">
             {title}
           </h2>
           {description && <div className="mt-1 text-sm text-muted-foreground">{description}</div>}
