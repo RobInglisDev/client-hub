@@ -26,7 +26,7 @@ export async function getClients(): Promise<Client[]> {
   await connection();
   const { data, error } = await db()
     .from("clients")
-    .select("id, company_name, contact_name, email, phone, status, notes")
+    .select("id, company_name, contact_name, email, phone, status, notes, billing_address")
     .order("company_name");
   if (error || !data) fail("clients", error);
   return data as Client[];
@@ -60,7 +60,7 @@ export async function getInvoices(): Promise<Invoice[]> {
   const { data, error } = await db()
     .from("invoice_overview")
     .select(
-      "id, invoice_number, project_id, client_id, issue_date, due_date, paid_date, total, notes, display_status",
+      "id, invoice_number, project_id, client_id, issue_date, due_date, paid_date, total, notes, client_reference, display_status",
     )
     .order("issue_date", { ascending: false })
     .order("invoice_number", { ascending: false });
@@ -98,7 +98,7 @@ export async function getInvoiceLines(invoiceIds?: string[]): Promise<InvoiceLin
   await connection();
   let q = db()
     .from("invoice_lines")
-    .select("id, invoice_id, position, description, quantity, unit_price, amount")
+    .select("id, invoice_id, position, description, detail, quantity, unit_price, amount")
     .order("position");
   if (invoiceIds) q = q.in("invoice_id", invoiceIds);
   const { data, error } = await q;
@@ -118,7 +118,7 @@ export async function getInvoiceDetail(id: string) {
   const { data, error } = await db()
     .from("invoice_overview")
     .select(
-      "id, invoice_number, project_id, client_id, issue_date, due_date, paid_date, total, notes, display_status",
+      "id, invoice_number, project_id, client_id, issue_date, due_date, paid_date, total, notes, client_reference, display_status",
     )
     .eq("id", id)
     .maybeSingle();
@@ -130,7 +130,7 @@ export async function getInvoiceDetail(id: string) {
     getInvoiceLines([id]),
     db()
       .from("clients")
-      .select("id, company_name, contact_name, email, phone, status, notes")
+      .select("id, company_name, contact_name, email, phone, status, notes, billing_address")
       .eq("id", invoice.client_id)
       .maybeSingle(),
     invoice.project_id

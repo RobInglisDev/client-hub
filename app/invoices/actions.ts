@@ -11,7 +11,12 @@ import { db } from "@/lib/supabase";
   client from the project. Numbers are given by the database.
 */
 
-export type InvoiceLineInput = { description: string; quantity: string; unit_price: string };
+export type InvoiceLineInput = {
+  description: string;
+  detail: string;
+  quantity: string;
+  unit_price: string;
+};
 
 export type InvoiceInput = {
   id?: string;
@@ -20,6 +25,7 @@ export type InvoiceInput = {
   issue_date: string;
   due_date: string;
   notes: string;
+  client_reference: string;
   lines: InvoiceLineInput[];
 };
 
@@ -61,9 +67,11 @@ export async function saveInvoice(input: InvoiceInput): Promise<InvoiceResult> {
     .map((l, index) => ({
       index,
       description: l.description.trim(),
+      detail: l.detail.trim(),
       quantity: toNumber(l.quantity),
       unit_price: toNumber(l.unit_price),
-      blank: !l.description.trim() && !l.quantity.trim() && !l.unit_price.trim(),
+      blank:
+        !l.description.trim() && !l.detail.trim() && !l.quantity.trim() && !l.unit_price.trim(),
     }))
     .filter((l) => !l.blank);
 
@@ -86,6 +94,7 @@ export async function saveInvoice(input: InvoiceInput): Promise<InvoiceResult> {
     issue_date: input.issue_date,
     due_date: input.due_date,
     notes: input.notes.trim() || null,
+    client_reference: input.client_reference.trim().slice(0, 100) || null,
   };
 
   let id = input.id;
@@ -107,6 +116,7 @@ export async function saveInvoice(input: InvoiceInput): Promise<InvoiceResult> {
         invoice_id: id,
         position: i + 1,
         description: l.description,
+        detail: l.detail || null,
         quantity: l.quantity,
         unit_price: l.unit_price,
       })),

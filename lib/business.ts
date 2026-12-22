@@ -1,20 +1,24 @@
 /*
   Your business details, printed on every invoice.
-  PLACEHOLDERS: replace these with your real details before sending an invoice to anyone.
-  Leave a line as "" to hide it.
+  PLACEHOLDERS in [square brackets]: replace them with your real details before sending an invoice
+  to anyone (best done once login is in, as the app is open to anyone with the link until then).
+  Leave a value as "" to hide it.
 */
 export const business = {
-  name: "Your Business Name",
-  contact: "Rob",
-  email: "you@yourbusiness.co.za",
-  phone: "",
-  address: ["Street address", "Suburb, City, Postal code"],
-  /** Shown under "How to pay". */
+  name: "Rob Inglis",
+  /** One line under your name, top right. */
+  address: "[Street address], [Suburb], [City], [Code]",
+  phone: "[Phone number]",
+  email: "[Business email]",
+  /** Shown under "Payment by EFT". The invoice number is added as the reference. */
   bank: [
-    "Bank: Your bank",
-    "Account name: Your Business Name",
-    "Account number: 000 000 0000",
-    "Branch code: 000000",
+    { label: "Bank", value: "[Bank name]" },
+    { label: "Account name", value: "Rob Inglis" },
+    { label: "Account number", value: "[000 000 0000]" },
+    { label: "Branch code", value: "[000000]" },
   ],
-  paymentNote: "Please use the invoice number as your payment reference.",
+  /** Shown under "Terms", in smaller grey text, after the due date line. */
+  fraudNote:
+    "Our bank details do not change by email. If you receive a message saying they have, please phone before you pay.",
+  thanks: "Thank you for your business.",
 };

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useActionState, useMemo, useState } from "react";
-import { Eye, Mail, Pencil, Phone, Plus, Search, Trash2, UserRound } from "lucide-react";
+import { Eye, Mail, MapPin, Pencil, Phone, Plus, Search, Trash2, UserRound } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Field, errorProps } from "@/components/field";
 import { submitWithoutReset } from "@/components/submit";
@@ -548,6 +548,22 @@ function ClientForm({
           ))}
         </select>
       </Field>
+      <Field
+        label="Billing address"
+        name="billing_address"
+        error={errors.billing_address}
+        hint="Optional. Printed under Billed to on invoices, one line per line."
+      >
+        <textarea
+          id="f-billing_address"
+          name="billing_address"
+          rows={3}
+          defaultValue={client?.billing_address ?? ""}
+          autoComplete="street-address"
+          className={cn(inputClass, "resize-y")}
+          {...err("billing_address")}
+        />
+      </Field>
       <Field label="Notes" name="notes" error={errors.notes}>
         <textarea
           id="f-notes"
@@ -639,6 +655,12 @@ function ClientDetail({
             <span className="text-muted-foreground">No phone number</span>
           )}
         </p>
+        {client.billing_address && (
+          <p className="flex items-start gap-2.5 text-sm">
+            <MapPin className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <span className="whitespace-pre-line">{client.billing_address}</span>
+          </p>
+        )}
         {client.notes && (
           <p className="border-t pt-3 text-sm whitespace-pre-line text-muted-foreground">
             {client.notes}
