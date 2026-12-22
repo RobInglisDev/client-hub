@@ -1,18 +1,11 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import {
-  Eye,
-  Mail,
-  MoreHorizontal,
-  Pencil,
-  Phone,
-  Plus,
-  Search,
-  Trash2,
-  UserRound,
-  X,
-} from "lucide-react";
+import { useActionState, useMemo, useState } from "react";
+import { Eye, Mail, Pencil, Phone, Plus, Search, Trash2, UserRound } from "lucide-react";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { Field, errorProps } from "@/components/field";
+import { Notice, useNotice } from "@/components/notice";
+import { RowMenu } from "@/components/row-menu";
 import { Sheet } from "@/components/sheet";
 import {
   Badge,
@@ -27,7 +20,7 @@ import {
   tdStrong,
   th,
 } from "@/components/ui";
-import type { BadgeTone, Client, ClientStatus, InvoiceStatus, ProjectStatus } from "@/lib/data";
+import type { BadgeTone, Client, ClientStatus, InvoiceStatus, ProjectStatus } from "@/lib/model";
 import { formatDate, formatRand } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { deleteClient, saveClient, type ClientFormState } from "./actions";
@@ -68,7 +61,7 @@ export function ClientDirectory({
   const [filter, setFilter] = useState<string>("all");
   const [panel, setPanel] = useState<Panel>(null);
   const [toDelete, setToDelete] = useState<Client | null>(null);
-  const [notice, setNotice] = useState<{ text: string; tone: "ok" | "error" } | null>(null);
+  const [notice, setNotice] = useNotice();
 
   const statusByCode = useMemo(() => new Map(statuses.map((s) => [s.code, s])), [statuses]);
   const clientById = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients]);
@@ -104,13 +97,6 @@ export function ClientDirectory({
     });
   }, [clients, query, filter]);
 
-  // Notices fade away on their own after a few seconds.
-  useEffect(() => {
-    if (!notice) return;
-    const t = setTimeout(() => setNotice(null), 5000);
-    return () => clearTimeout(t);
-  }, [notice]);
-
   const panelClient = panel && panel.kind !== "add" ? clientById.get(panel.id) : undefined;
   const filtering = query.trim() !== "" || filter !== "all";
 
@@ -126,29 +112,7 @@ export function ClientDirectory({
         </button>
       </PageHeader>
 
-      <div aria-live="polite" className="empty:hidden">
-        {notice && (
-          <p
-            role={notice.tone === "error" ? "alert" : "status"}
-            className={cn(
-              "flex items-start justify-between gap-3 rounded-lg px-4 py-3 text-sm font-medium",
-              notice.tone === "ok"
-                ? "bg-success-bg text-success-fg"
-                : "bg-danger-bg text-danger-fg",
-            )}
-          >
-            {notice.text}
-            <button
-              type="button"
-              onClick={() => setNotice(null)}
-              className="-my-1 -mr-2 rounded p-1 opacity-70 hover:opacity-100"
-            >
-              <X className="size-4" aria-hidden="true" />
-              <span className="sr-only">Dismiss</span>
-            </button>
-          </p>
-        )}
-      </div>
+      <Notice notice={notice} onDismiss={() => setNotice(null)} />
 
       <Card className="overflow-hidden">
         <CardHeader title="All clients" />
@@ -277,9 +241,24 @@ export function ClientDirectory({
                       <td className={`${td} py-1 text-right`}>
                         <RowMenu
                           label={c.company_name}
-                          onView={() => setPanel({ kind: "view", id: c.id })}
-                          onEdit={() => setPanel({ kind: "edit", id: c.id })}
-                          onDelete={() => setToDelete(c)}
+                          items={[
+                            {
+                              label: "View details",
+                              icon: Eye,
+                              onSelect: () => setPanel({ kind: "view", id: c.id }),
+                            },
+                            {
+                              label: "Edit",
+                              icon: Pencil,
+                              onSelect: () => setPanel({ kind: "edit", id: c.id }),
+                            },
+                            {
+                              label: "Delete",
+                              icon: Trash2,
+                              danger: true,
+                              onSelect: () => setToDelete(c),
+                            },
+                          ]}
                         />
                       </td>
                     </tr>
@@ -358,10 +337,16 @@ export function ClientDirectory({
         )}
       </Sheet>
 
-      <ConfirmDelete
-        client={toDelete}
+      <ConfirmDialog
+        open={toDelete !== null}
+        title={`Delete ${toDelete?.company_name ?? "client"}?`}
+        body="This removes the client for good. Clients with projects or invoices can't be deleted; set them to Inactive instead."
+        confirmLabel="Delete client"
+        pendingLabel="Deleting…"
         onClose={() => setToDelete(null)}
-        onDone={(result) => {
+        onConfirm={async () => {
+          if (!toDelete) return;
+          const result = await deleteClient(toDelete.id);
           setToDelete(null);
           // Close any open panel so the message on the page can be seen.
           setPanel(null);
@@ -398,149 +383,6 @@ function FilterChip({
   );
 }
 
-/** The three-dot menu at the end of each row. */
-function RowMenu({
-  label,
-  onView,
-  onEdit,
-  onDelete,
-}: {
-  label: string;
-  onView: () => void;
-  onEdit: () => void;
-  onDelete: () => void;
-}) {
-  const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const open = pos !== null;
-
-  useEffect(() => {
-    if (!open) return;
-    menuRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
-    const close = () => setPos(null);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setPos(null);
-        buttonRef.current?.focus();
-      }
-    };
-    const onPointer = (e: PointerEvent) => {
-      if (
-        !menuRef.current?.contains(e.target as Node) &&
-        !buttonRef.current?.contains(e.target as Node)
-      ) {
-        setPos(null);
-      }
-    };
-    window.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
-    document.addEventListener("keydown", onKey);
-    document.addEventListener("pointerdown", onPointer);
-    return () => {
-      window.removeEventListener("scroll", close, true);
-      window.removeEventListener("resize", close);
-      document.removeEventListener("keydown", onKey);
-      document.removeEventListener("pointerdown", onPointer);
-    };
-  }, [open]);
-
-  function toggle() {
-    if (open) return setPos(null);
-    const r = buttonRef.current?.getBoundingClientRect();
-    if (r) setPos({ top: r.bottom + 4, right: window.innerWidth - r.right });
-  }
-
-  function pick(fn: () => void) {
-    setPos(null);
-    fn();
-  }
-
-  const item =
-    "flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-left text-sm font-medium outline-none hover:bg-muted focus-visible:bg-muted";
-
-  return (
-    <>
-      <button
-        ref={buttonRef}
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={toggle}
-        className="inline-flex size-11 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary"
-      >
-        <MoreHorizontal className="size-5" aria-hidden="true" />
-        <span className="sr-only">Actions for {label}</span>
-      </button>
-      {pos && (
-        <div
-          ref={menuRef}
-          role="menu"
-          aria-label={`Actions for ${label}`}
-          style={{ top: pos.top, right: pos.right }}
-          className="fixed z-30 w-44 rounded-lg border bg-card p-1 shadow-hero motion-safe:animate-[pop-in_120ms_ease-out]"
-        >
-          <button type="button" role="menuitem" className={item} onClick={() => pick(onView)}>
-            <Eye className="size-4 text-muted-foreground" aria-hidden="true" />
-            View details
-          </button>
-          <button type="button" role="menuitem" className={item} onClick={() => pick(onEdit)}>
-            <Pencil className="size-4 text-muted-foreground" aria-hidden="true" />
-            Edit
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            className={cn(item, "text-danger-fg")}
-            onClick={() => pick(onDelete)}
-          >
-            <Trash2 className="size-4" aria-hidden="true" />
-            Delete
-          </button>
-        </div>
-      )}
-    </>
-  );
-}
-
-function Field({
-  label,
-  name,
-  required,
-  error,
-  hint,
-  children,
-}: {
-  label: string;
-  name: string;
-  required?: boolean;
-  error?: string;
-  hint?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <label htmlFor={`f-${name}`} className="text-sm font-semibold">
-        {label}
-        {required && (
-          <span className="text-danger-fg" aria-hidden="true">
-            {" "}
-            *
-          </span>
-        )}
-      </label>
-      {children}
-      {error ? (
-        <p id={`f-${name}-error`} className="text-sm font-medium text-danger-fg">
-          {error}
-        </p>
-      ) : (
-        hint && <p className="text-xs text-muted-foreground">{hint}</p>
-      )}
-    </div>
-  );
-}
-
 function ClientForm({
   client,
   statuses,
@@ -561,8 +403,7 @@ function ClientForm({
     { ok: false },
   );
   const errors = state.fieldErrors ?? {};
-  const err = (name: keyof typeof errors) =>
-    errors[name] ? { "aria-invalid": true as const, "aria-describedby": `f-${name}-error` } : {};
+  const err = (name: keyof typeof errors) => errorProps(name, errors[name]);
 
   return (
     <form action={action} noValidate className="flex flex-col gap-4">
@@ -805,60 +646,5 @@ function ClientDetail({
         </div>
       </div>
     </div>
-  );
-}
-
-function ConfirmDelete({
-  client,
-  onClose,
-  onDone,
-}: {
-  client: Client | null;
-  onClose: () => void;
-  onDone: (result: { ok: boolean; message: string }) => void;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const [pending, startTransition] = useTransition();
-
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog) return;
-    if (client && !dialog.open) dialog.showModal();
-    if (!client && dialog.open) dialog.close();
-  }, [client]);
-
-  return (
-    <dialog
-      ref={ref}
-      onClose={onClose}
-      aria-labelledby="confirm-title"
-      className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-card bg-card p-5 text-foreground shadow-hero backdrop:bg-foreground/40 motion-safe:open:animate-[pop-in_150ms_ease-out]"
-    >
-      <h2 id="confirm-title" className="text-lg font-bold">
-        Delete {client?.company_name}?
-      </h2>
-      <p className="mt-2 text-sm text-muted-foreground">
-        This removes the client for good. Clients with projects or invoices can&apos;t be deleted;
-        set them to Inactive instead.
-      </p>
-      <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <button type="button" className={buttonClass("secondary")} onClick={onClose} autoFocus>
-          Cancel
-        </button>
-        <button
-          type="button"
-          className={buttonClass("danger")}
-          disabled={pending}
-          onClick={() => {
-            if (!client) return;
-            startTransition(async () => {
-              onDone(await deleteClient(client.id));
-            });
-          }}
-        >
-          {pending ? "Deleting…" : "Delete client"}
-        </button>
-      </div>
-    </dialog>
   );
 }
