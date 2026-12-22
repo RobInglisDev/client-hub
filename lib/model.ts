@@ -12,6 +12,7 @@ export type Client = {
   phone: string | null;
   status: string;
   notes: string | null;
+  billing_address: string | null;
 };
 
 export type ProjectStatus = "not_started" | "in_progress" | "on_hold" | "completed";
@@ -57,6 +58,7 @@ export type Invoice = {
   paid_date: string | null;
   total: number;
   notes: string | null;
+  client_reference: string | null;
   display_status: InvoiceStatus;
 };
 
@@ -65,6 +67,7 @@ export type InvoiceLine = {
   invoice_id: string;
   position: number;
   description: string;
+  detail: string | null;
   quantity: number;
   unit_price: number;
   amount: number;

@@ -9,7 +9,8 @@ import { db } from "@/lib/supabase";
   that allow these writes are marked temporary. The login step adds a caller check here.
 */
 
-export type ClientField = "company_name" | "contact_name" | "email" | "phone" | "status" | "notes";
+export type ClientField =
+  "company_name" | "contact_name" | "email" | "phone" | "status" | "billing_address" | "notes";
 
 export type ClientFormState = {
   ok: boolean;
@@ -38,6 +39,7 @@ export async function saveClient(
     phone: text(formData, "phone") || null,
     status: text(formData, "status") || "lead",
     notes: text(formData, "notes") || null,
+    billing_address: text(formData, "billing_address") || null,
   };
 
   const fieldErrors: ClientFormState["fieldErrors"] = {};
@@ -46,6 +48,8 @@ export async function saveClient(
   if (!values.email) fieldErrors.email = "Enter an email address.";
   else if (!EMAIL.test(values.email)) fieldErrors.email = "That email address doesn't look right.";
   if (values.company_name.length > 200) fieldErrors.company_name = "Keep it under 200 characters.";
+  if (values.billing_address && values.billing_address.length > 500)
+    fieldErrors.billing_address = "Keep the address under 500 characters.";
   if (values.notes && values.notes.length > 4000)
     fieldErrors.notes = "Keep notes under 4,000 characters.";
   if (Object.keys(fieldErrors).length > 0) {

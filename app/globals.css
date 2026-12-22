@@ -11,6 +11,7 @@
   --muted: #eef4f0;
   --muted-foreground: #5e5e58;
   --border: #d8e6de;
+  --rule-soft: #cfd8d2; /* thin rules between invoice lines */
   --primary: #047857;
   --primary-hover: #065f46;
   --primary-foreground: #ffffff;
@@ -48,6 +49,7 @@
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
+  --color-rule-soft: var(--rule-soft);
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
@@ -74,6 +76,8 @@
   --color-bar-pending: var(--bar-pending);
   --color-bar-overdue: var(--bar-overdue);
   --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --font-doc-serif: var(--font-source-serif), Georgia, serif;
+  --font-doc-sans: var(--font-source-sans), Arial, sans-serif;
   --radius-card: 12px;
   --shadow-card: 0 1px 2px rgb(28 28 30 / 0.05), 0 4px 12px rgb(28 28 30 / 0.04);
   --shadow-hero: 0 6px 18px rgb(28 28 30 / 0.18);
@@ -122,6 +126,28 @@
 @media print {
   @page {
     size: A4;
-    margin: 16mm;
+    margin: 16mm 18mm 18mm;
+  }
+  /* Real page numbers where the browser supports page margin boxes (Chrome, Edge). Others show none. */
+  @page invoice {
+    @bottom-right {
+      content: "Page " counter(page) " of " counter(pages);
+      font-family: var(--font-source-sans), Arial, sans-serif;
+      font-size: 9pt;
+      color: var(--muted-foreground);
+    }
+  }
+  .invoice-doc {
+    page: invoice;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  /* Keep a line, and the total with the payment block, whole across a page break. */
+  .invoice-doc tr,
+  .invoice-doc .keep-whole {
+    break-inside: avoid;
+  }
+  .invoice-doc thead {
+    display: table-header-group;
   }
 }

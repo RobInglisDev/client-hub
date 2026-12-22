@@ -371,6 +371,7 @@ let lineKey = 0;
 const blankLine = (): DraftLine => ({
   key: ++lineKey,
   description: "",
+  detail: "",
   quantity: "1",
   unit_price: "",
 });
@@ -411,11 +412,13 @@ export function InvoiceForm({
   );
   const [dueTouched, setDueTouched] = useState(!!invoice);
   const [notes, setNotes] = useState(invoice?.notes ?? "");
+  const [clientReference, setClientReference] = useState(invoice?.client_reference ?? "");
   const [draft, setDraft] = useState<DraftLine[]>(() =>
     lines.length > 0
       ? lines.map((l) => ({
           key: ++lineKey,
           description: l.description,
+          detail: l.detail ?? "",
           quantity: String(l.quantity),
           unit_price: String(l.unit_price),
         }))
@@ -443,8 +446,10 @@ export function InvoiceForm({
         issue_date: issueDate,
         due_date: dueDate,
         notes,
-        lines: draft.map(({ description, quantity, unit_price }) => ({
+        client_reference: clientReference,
+        lines: draft.map(({ description, detail, quantity, unit_price }) => ({
           description,
+          detail,
           quantity,
           unit_price,
         })),
@@ -554,6 +559,20 @@ export function InvoiceForm({
         </Field>
       </div>
 
+      <Field
+        label="Client reference"
+        name="client_reference"
+        hint="Optional, e.g. the client's purchase order number. Printed as Your reference."
+      >
+        <input
+          id="f-client_reference"
+          value={clientReference}
+          maxLength={100}
+          onChange={(e) => setClientReference(e.target.value)}
+          className={inputClass}
+        />
+      </Field>
+
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-2 text-sm font-semibold">
           Line items
@@ -593,6 +612,15 @@ export function InvoiceForm({
                 <span className="sr-only">Remove line {index + 1}</span>
               </button>
             </div>
+            <label className="mt-2 block">
+              <span className="sr-only">Line {index + 1} extra detail (optional)</span>
+              <input
+                value={l.detail}
+                onChange={(e) => update(l.key, { detail: e.target.value })}
+                placeholder="Extra detail (optional), e.g. Two workshops and a site audit"
+                className={cn(inputClass, "text-sm")}
+              />
+            </label>
             <div className="mt-2 grid grid-cols-[5rem_1fr_auto] items-center gap-2">
               <label>
                 <span className="sr-only">Line {index + 1} quantity</span>
