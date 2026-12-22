@@ -1,10 +1,15 @@
-import { getAll, INVOICE_STATUSES, PROJECT_STATUSES } from "@/lib/data";
-import { ClientDirectory, type DirectoryInvoice, type DirectoryProject } from "./client-directory";
+import { APP_STATUSES, APP_TYPES, getAll, INVOICE_STATUSES, PROJECT_STATUSES } from "@/lib/data";
+import {
+  ClientDirectory,
+  type DirectoryApplication,
+  type DirectoryInvoice,
+  type DirectoryProject,
+} from "./client-directory";
 
 export const metadata = { title: "Clients" };
 
 export default async function ClientsPage() {
-  const { clients, statuses, projects, invoices, projectById } = await getAll();
+  const { clients, statuses, projects, invoices, applications, projectById } = await getAll();
 
   const directoryProjects: DirectoryProject[] = projects.map((p) => ({
     id: p.id,
@@ -25,12 +30,21 @@ export default async function ClientsPage() {
     status: { code: i.display_status, ...INVOICE_STATUSES[i.display_status] },
   }));
 
+  const directoryApplications: DirectoryApplication[] = applications.map((a) => ({
+    id: a.id,
+    client_id: a.client_id,
+    name: a.name,
+    type_label: APP_TYPES[a.app_type].label,
+    status: APP_STATUSES[a.status],
+  }));
+
   return (
     <ClientDirectory
       clients={clients}
       statuses={statuses}
       projects={directoryProjects}
       invoices={directoryInvoices}
+      applications={directoryApplications}
     />
   );
 }

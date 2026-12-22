@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { db } from "@/lib/supabase";
 
 export * from "@/lib/model";
-import type { Client, ClientStatus, Invoice, InvoiceLine, Project } from "@/lib/model";
+import type { Application, Client, ClientStatus, Invoice, InvoiceLine, Project } from "@/lib/model";
 
 function fail(what: string, error: { message: string } | null): never {
   console.error(`Could not load ${what}:`, error?.message);
@@ -36,13 +36,23 @@ export async function getProjects(): Promise<Project[]> {
   await connection();
   const { data, error } = await db()
     .from("projects")
-    .select("id, client_id, name, status, due_date, budget, notes")
+    .select("id, client_id, name, status, due_date, budget, notes, application_id, stage")
     .order("due_date", { ascending: true, nullsFirst: false });
   if (error || !data) fail("projects", error);
   return (data as Project[]).map((p) => ({
     ...p,
     budget: p.budget === null ? null : Number(p.budget),
   }));
+}
+
+export async function getApplications(): Promise<Application[]> {
+  await connection();
+  const { data, error } = await db()
+    .from("applications")
+    .select("id, client_id, name, app_type, status, live_url, code_url, go_live_date, notes")
+    .order("name");
+  if (error || !data) fail("applications", error);
+  return data as Application[];
 }
 
 export async function getInvoices(): Promise<Invoice[]> {
@@ -60,16 +70,28 @@ export async function getInvoices(): Promise<Invoice[]> {
 
 /** Everything the screens need in one go, with lookups by id. */
 export async function getAll() {
-  const [statuses, clients, projects, invoices] = await Promise.all([
+  const [statuses, clients, projects, invoices, applications] = await Promise.all([
     getClientStatuses(),
     getClients(),
     getProjects(),
     getInvoices(),
+    getApplications(),
   ]);
   const clientById = new Map(clients.map((c) => [c.id, c]));
   const projectById = new Map(projects.map((p) => [p.id, p]));
   const statusByCode = new Map(statuses.map((s) => [s.code, s]));
-  return { statuses, clients, projects, invoices, clientById, projectById, statusByCode };
+  const applicationById = new Map(applications.map((a) => [a.id, a]));
+  return {
+    statuses,
+    clients,
+    projects,
+    invoices,
+    applications,
+    clientById,
+    projectById,
+    applicationById,
+    statusByCode,
+  };
 }
 
 export async function getInvoiceLines(invoiceIds?: string[]): Promise<InvoiceLine[]> {
@@ -113,7 +135,7 @@ export async function getInvoiceDetail(id: string) {
       .maybeSingle(),
     db()
       .from("projects")
-      .select("id, client_id, name, status, due_date, budget, notes")
+      .select("id, client_id, name, status, due_date, budget, notes, application_id, stage")
       .eq("id", invoice.project_id)
       .maybeSingle(),
   ]);

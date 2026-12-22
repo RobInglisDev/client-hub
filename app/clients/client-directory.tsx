@@ -1,11 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useMemo, useState } from "react";
 import { Eye, Mail, Pencil, Phone, Plus, Search, Trash2, UserRound } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Field, errorProps } from "@/components/field";
+import { submitWithoutReset } from "@/components/submit";
 import { Notice, useNotice } from "@/components/notice";
-import { RowMenu } from "@/components/row-menu";
+import { RowMenu, type RowMenuItem } from "@/components/row-menu";
 import { Sheet } from "@/components/sheet";
 import {
   Badge,
@@ -13,6 +15,8 @@ import {
   CardHeader,
   EmptyState,
   PageHeader,
+  MobileCard,
+  MobileList,
   TableScroll,
   buttonClass,
   inputClass,
@@ -44,6 +48,14 @@ export type DirectoryInvoice = {
   status: { label: string; badge: BadgeTone; code: InvoiceStatus };
 };
 
+export type DirectoryApplication = {
+  id: string;
+  client_id: string;
+  name: string;
+  type_label: string;
+  status: { label: string; badge: BadgeTone };
+};
+
 type Panel = { kind: "add" } | { kind: "edit"; id: string } | { kind: "view"; id: string } | null;
 
 export function ClientDirectory({
@@ -51,11 +63,13 @@ export function ClientDirectory({
   statuses,
   projects,
   invoices,
+  applications,
 }: {
   clients: Client[];
   statuses: ClientStatus[];
   projects: DirectoryProject[];
   invoices: DirectoryInvoice[];
+  applications: DirectoryApplication[];
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<string>("all");
@@ -96,6 +110,14 @@ export function ClientDirectory({
       );
     });
   }, [clients, query, filter]);
+
+  function menuItems(c: Client): RowMenuItem[] {
+    return [
+      { label: "View details", icon: Eye, onSelect: () => setPanel({ kind: "view", id: c.id }) },
+      { label: "Edit", icon: Pencil, onSelect: () => setPanel({ kind: "edit", id: c.id }) },
+      { label: "Delete", icon: Trash2, danger: true, onSelect: () => setToDelete(c) },
+    ];
+  }
 
   const panelClient = panel && panel.kind !== "add" ? clientById.get(panel.id) : undefined;
   const filtering = query.trim() !== "" || filter !== "all";
@@ -178,95 +200,120 @@ export function ClientDirectory({
             }
           />
         ) : (
-          <TableScroll>
-            <table className="w-full border-separate border-spacing-0 [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:last-child_th]:border-b-0">
-              <thead>
-                <tr>
-                  <th scope="col" className={th}>
-                    Company
-                  </th>
-                  <th scope="col" className={th}>
-                    Contact
-                  </th>
-                  <th scope="col" className={th}>
-                    Email
-                  </th>
-                  <th scope="col" className={th}>
-                    Phone
-                  </th>
-                  <th scope="col" className={`${th} text-right`}>
-                    Projects
-                  </th>
-                  <th scope="col" className={`${th} text-right`}>
-                    Billed
-                  </th>
-                  <th scope="col" className={th}>
-                    Status
-                  </th>
-                  <th scope="col" className={`${th} w-12`}>
-                    <span className="sr-only">Actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {visible.map((c) => {
-                  const status = statusByCode.get(c.status);
-                  const s = stats.get(c.id);
-                  return (
-                    <tr key={c.id} className="transition-colors hover:bg-muted/50">
-                      <th scope="row" className={`${tdStrong} text-left`}>
-                        <button
-                          type="button"
-                          onClick={() => setPanel({ kind: "view", id: c.id })}
-                          className="rounded text-left outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-primary"
-                        >
-                          {c.company_name}
-                        </button>
-                      </th>
-                      <td className={td}>{c.contact_name}</td>
-                      <td className={td}>
-                        <a
-                          href={`mailto:${c.email}`}
-                          className="text-primary hover:text-primary-hover"
-                        >
-                          {c.email}
-                        </a>
-                      </td>
-                      <td className={td}>{c.phone ?? "None"}</td>
-                      <td className={`${td} text-right`}>{s?.projects ?? 0}</td>
-                      <td className={`${tdStrong} text-right`}>{formatRand(s?.billed ?? 0)}</td>
-                      <td className={td}>
-                        <Badge tone={status?.badge ?? "neutral"}>{status?.label ?? c.status}</Badge>
-                      </td>
-                      <td className={`${td} py-1 text-right`}>
-                        <RowMenu
-                          label={c.company_name}
-                          items={[
-                            {
-                              label: "View details",
-                              icon: Eye,
-                              onSelect: () => setPanel({ kind: "view", id: c.id }),
-                            },
-                            {
-                              label: "Edit",
-                              icon: Pencil,
-                              onSelect: () => setPanel({ kind: "edit", id: c.id }),
-                            },
-                            {
-                              label: "Delete",
-                              icon: Trash2,
-                              danger: true,
-                              onSelect: () => setToDelete(c),
-                            },
-                          ]}
-                        />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </TableScroll>
+          <>
+            <MobileList label="Clients">
+              {visible.map((c) => {
+                const status = statusByCode.get(c.status);
+                const s = stats.get(c.id);
+                return (
+                  <MobileCard
+                    key={c.id}
+                    title={c.company_name}
+                    subtitle={c.contact_name}
+                    onOpen={() => setPanel({ kind: "view", id: c.id })}
+                    badge={
+                      <Badge tone={status?.badge ?? "neutral"}>{status?.label ?? c.status}</Badge>
+                    }
+                    menu={<RowMenu label={c.company_name} items={menuItems(c)} />}
+                    fields={[
+                      {
+                        label: "Email",
+                        value: (
+                          <a href={`mailto:${c.email}`} className="text-primary">
+                            {c.email}
+                          </a>
+                        ),
+                        wide: true,
+                      },
+                      {
+                        label: "Phone",
+                        value: c.phone ? (
+                          <a href={`tel:${c.phone.replace(/\s/g, "")}`} className="text-primary">
+                            {c.phone}
+                          </a>
+                        ) : (
+                          "None"
+                        ),
+                      },
+                      { label: "Projects", value: s?.projects ?? 0 },
+                      { label: "Billed", value: formatRand(s?.billed ?? 0) },
+                    ]}
+                  />
+                );
+              })}
+            </MobileList>
+            <TableScroll>
+              <table className="w-full border-separate border-spacing-0 [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:last-child_th]:border-b-0">
+                <thead>
+                  <tr>
+                    <th scope="col" className={th}>
+                      Company
+                    </th>
+                    <th scope="col" className={th}>
+                      Contact
+                    </th>
+                    <th scope="col" className={th}>
+                      Email
+                    </th>
+                    <th scope="col" className={th}>
+                      Phone
+                    </th>
+                    <th scope="col" className={`${th} text-right`}>
+                      Projects
+                    </th>
+                    <th scope="col" className={`${th} text-right`}>
+                      Billed
+                    </th>
+                    <th scope="col" className={th}>
+                      Status
+                    </th>
+                    <th scope="col" className={`${th} w-12`}>
+                      <span className="sr-only">Actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visible.map((c) => {
+                    const status = statusByCode.get(c.status);
+                    const s = stats.get(c.id);
+                    return (
+                      <tr key={c.id} className="transition-colors hover:bg-muted/50">
+                        <th scope="row" className={`${tdStrong} text-left`}>
+                          <button
+                            type="button"
+                            onClick={() => setPanel({ kind: "view", id: c.id })}
+                            className="rounded text-left outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-primary"
+                          >
+                            {c.company_name}
+                          </button>
+                        </th>
+                        <td className={td}>{c.contact_name}</td>
+                        <td className={td}>
+                          <a
+                            href={`mailto:${c.email}`}
+                            className="text-primary hover:text-primary-hover"
+                          >
+                            {c.email}
+                          </a>
+                        </td>
+                        <td className={td}>{c.phone ?? "None"}</td>
+                        <td className={`${td} text-right`}>{s?.projects ?? 0}</td>
+                        <td className={`${tdStrong} text-right`}>{formatRand(s?.billed ?? 0)}</td>
+                        <td className={td}>
+                          <Badge tone={status?.badge ?? "neutral"}>
+                            {status?.label ?? c.status}
+                          </Badge>
+                        </td>
+                        <td className={`${td} py-1 text-right`}>
+                          <RowMenu label={c.company_name} items={menuItems(c)} />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </TableScroll>
+          </>
         )}
       </Card>
 
@@ -333,6 +380,7 @@ export function ClientDirectory({
             client={panelClient}
             projects={projects.filter((p) => p.client_id === panelClient.id)}
             invoices={invoices.filter((i) => i.client_id === panelClient.id)}
+            applications={applications.filter((a) => a.client_id === panelClient.id)}
           />
         )}
       </Sheet>
@@ -406,7 +454,7 @@ function ClientForm({
   const err = (name: keyof typeof errors) => errorProps(name, errors[name]);
 
   return (
-    <form action={action} noValidate className="flex flex-col gap-4">
+    <form onSubmit={submitWithoutReset(action)} noValidate className="flex flex-col gap-4">
       {client && <input type="hidden" name="id" value={client.id} />}
 
       {state.message && !state.ok && (
@@ -507,12 +555,14 @@ function ClientDetail({
   client,
   projects,
   invoices,
+  applications,
 }: {
   client: Client;
   projects: DirectoryProject[];
   invoices: DirectoryInvoice[];
+  applications: DirectoryApplication[];
 }) {
-  const [tab, setTab] = useState<"projects" | "invoices">("projects");
+  const [tab, setTab] = useState<"projects" | "applications" | "invoices">("projects");
   const billed = invoices.reduce((t, i) => t + i.total, 0);
   const outstanding = invoices
     .filter((i) => i.status.code !== "paid")
@@ -520,6 +570,7 @@ function ClientDetail({
 
   const tabs = [
     { id: "projects" as const, label: "Projects", count: projects.length },
+    { id: "applications" as const, label: "Apps", count: applications.length },
     { id: "invoices" as const, label: "Invoices", count: invoices.length },
   ];
 
@@ -603,8 +654,7 @@ function ClientDetail({
           {tab === "projects" ? (
             projects.length === 0 ? (
               <p className="py-6 text-center text-sm text-muted-foreground">
-                No projects for this client yet. Projects get their own add form in the next
-                section.
+                No projects for this client yet. Add one on the Projects page.
               </p>
             ) : (
               <ul className="flex flex-col divide-y">
@@ -622,6 +672,29 @@ function ClientDetail({
                 ))}
               </ul>
             )
+          ) : tab === "applications" ? (
+            applications.length === 0 ? (
+              <p className="py-6 text-center text-sm text-muted-foreground">
+                No applications for this client yet. Add one on the Applications page.
+              </p>
+            ) : (
+              <ul className="flex flex-col divide-y">
+                {applications.map((a) => (
+                  <li key={a.id}>
+                    <Link
+                      href={`/applications?open=${a.id}`}
+                      className="flex min-h-11 items-center justify-between gap-3 rounded py-3 outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-primary"
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-semibold">{a.name}</span>
+                        <span className="block text-xs text-muted-foreground">{a.type_label}</span>
+                      </span>
+                      <Badge tone={a.status.badge}>{a.status.label}</Badge>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )
           ) : invoices.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">
               No invoices for this client yet.
@@ -629,16 +702,21 @@ function ClientDetail({
           ) : (
             <ul className="flex flex-col divide-y">
               {invoices.map((i) => (
-                <li key={i.id} className="flex items-center justify-between gap-3 py-3">
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold">
-                      {i.invoice_number} · {formatRand(i.total)}
-                    </p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {i.project_name} · due {formatDate(i.due_date)}
-                    </p>
-                  </div>
-                  <Badge tone={i.status.badge}>{i.status.label}</Badge>
+                <li key={i.id}>
+                  <Link
+                    href={`/invoices/${i.id}`}
+                    className="flex items-center justify-between gap-3 rounded py-3 outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold">
+                        {i.invoice_number} · {formatRand(i.total)}
+                      </span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {i.project_name} · due {formatDate(i.due_date)}
+                      </span>
+                    </span>
+                    <Badge tone={i.status.badge}>{i.status.label}</Badge>
+                  </Link>
                 </li>
               ))}
             </ul>

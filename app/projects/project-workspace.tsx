@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Field, errorProps } from "@/components/field";
+import { submitWithoutReset } from "@/components/submit";
 import { Notice, useNotice } from "@/components/notice";
 import { RowMenu, type RowMenuItem } from "@/components/row-menu";
 import { Sheet } from "@/components/sheet";
@@ -22,6 +23,8 @@ import {
   CardHeader,
   EmptyState,
   PageHeader,
+  MobileCard,
+  MobileList,
   TableScroll,
   buttonClass,
   inputClass,
@@ -29,25 +32,35 @@ import {
   tdStrong,
   th,
 } from "@/components/ui";
-import { PROJECT_STATUSES, type Project, type ProjectStatus } from "@/lib/model";
+import {
+  PROJECT_STAGES,
+  PROJECT_STATUSES,
+  type Project,
+  type ProjectStage,
+  type ProjectStatus,
+} from "@/lib/model";
 import { formatDate, formatRand } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { deleteProject, saveProject, setProjectStatus, type ProjectFormState } from "./actions";
 
 type ClientOption = { id: string; company_name: string };
+type AppOption = { id: string; client_id: string; name: string };
 type Panel = { kind: "add" } | { kind: "edit"; id: string } | null;
 type View = "table" | "board";
 
 const ORDER: ProjectStatus[] = ["not_started", "in_progress", "on_hold", "completed"];
+const STAGE_ORDER: ProjectStage[] = ["design", "build", "test", "deploy", "hypercare", "done"];
 
 export function ProjectWorkspace({
   projects,
   clients,
   invoicedByProject,
+  applications,
 }: {
   projects: Project[];
   clients: ClientOption[];
   invoicedByProject: Record<string, number>;
+  applications: AppOption[];
 }) {
   const [view, setView] = useState<View>("table");
   const [query, setQuery] = useState("");
@@ -65,15 +78,20 @@ export function ProjectWorkspace({
   );
 
   const clientName = useMemo(() => new Map(clients.map((c) => [c.id, c.company_name])), [clients]);
+  const appName = useMemo(() => new Map(applications.map((a) => [a.id, a.name])), [applications]);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return shown.filter((p) => {
       if (clientFilter !== "all" && p.client_id !== clientFilter) return false;
       if (!q) return true;
-      return [p.name, clientName.get(p.client_id) ?? ""].some((v) => v.toLowerCase().includes(q));
+      return [
+        p.name,
+        clientName.get(p.client_id) ?? "",
+        p.application_id ? (appName.get(p.application_id) ?? "") : "",
+      ].some((v) => v.toLowerCase().includes(q));
     });
-  }, [shown, query, clientFilter, clientName]);
+  }, [shown, query, clientFilter, clientName, appName]);
 
   function move(project: Project, status: ProjectStatus) {
     if (project.status === status) return;
@@ -138,7 +156,7 @@ export function ProjectWorkspace({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search project or client"
+            placeholder="Search project, client or app"
             className={cn(inputClass, "pl-9")}
           />
         </label>
@@ -223,6 +241,36 @@ export function ProjectWorkspace({
       ) : view === "table" ? (
         <Card className="overflow-hidden">
           <CardHeader title="All projects" />
+          <MobileList label="Projects">
+            {visible.map((p) => (
+              <MobileCard
+                key={p.id}
+                title={p.name}
+                subtitle={clientName.get(p.client_id) ?? "Unknown client"}
+                onOpen={() => setPanel({ kind: "edit", id: p.id })}
+                badge={
+                  <Badge tone={PROJECT_STATUSES[p.status].badge}>
+                    {PROJECT_STATUSES[p.status].label}
+                  </Badge>
+                }
+                menu={<RowMenu label={p.name} items={menuItems(p)} />}
+                fields={[
+                  { label: "Stage", value: PROJECT_STAGES[p.stage].label },
+                  { label: "Due", value: formatDate(p.due_date) },
+                  {
+                    label: "Budget",
+                    value: p.budget === null ? "None" : formatRand(p.budget),
+                  },
+                  { label: "Invoiced", value: formatRand(invoicedByProject[p.id] ?? 0) },
+                  {
+                    label: "Application",
+                    value: p.application_id ? (appName.get(p.application_id) ?? "None") : "None",
+                    wide: true,
+                  },
+                ]}
+              />
+            ))}
+          </MobileList>
           <TableScroll>
             <table className="w-full border-separate border-spacing-0 [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:last-child_th]:border-b-0">
               <thead>
@@ -232,6 +280,12 @@ export function ProjectWorkspace({
                   </th>
                   <th scope="col" className={th}>
                     Client
+                  </th>
+                  <th scope="col" className={th}>
+                    Application
+                  </th>
+                  <th scope="col" className={th}>
+                    Stage
                   </th>
                   <th scope="col" className={th}>
                     Due
@@ -263,6 +317,10 @@ export function ProjectWorkspace({
                       </button>
                     </th>
                     <td className={td}>{clientName.get(p.client_id) ?? "Unknown"}</td>
+                    <td className={td}>
+                      {p.application_id ? (appName.get(p.application_id) ?? "None") : "None"}
+                    </td>
+                    <td className={td}>{PROJECT_STAGES[p.stage].label}</td>
                     <td className={td}>{formatDate(p.due_date)}</td>
                     <td className={`${tdStrong} text-right`}>
                       {p.budget === null ? "None" : formatRand(p.budget)}
@@ -288,6 +346,7 @@ export function ProjectWorkspace({
         <Board
           projects={visible}
           clientName={clientName}
+          appName={appName}
           onMove={move}
           onOpen={(p) => setPanel({ kind: "edit", id: p.id })}
           menuItems={menuItems}
@@ -305,6 +364,7 @@ export function ProjectWorkspace({
             key={panel.kind === "edit" ? panel.id : "new"}
             project={editing}
             clients={clients}
+            applications={applications}
             defaultClientId={clientFilter !== "all" ? clientFilter : undefined}
             onCancel={() => setPanel(null)}
             onSaved={(message) => {
@@ -337,12 +397,14 @@ export function ProjectWorkspace({
 function Board({
   projects,
   clientName,
+  appName,
   onMove,
   onOpen,
   menuItems,
 }: {
   projects: Project[];
   clientName: Map<string, string>;
+  appName: Map<string, string>;
   onMove: (p: Project, status: ProjectStatus) => void;
   onOpen: (p: Project) => void;
   menuItems: (p: Project) => RowMenuItem[];
@@ -351,11 +413,14 @@ function Board({
   const [over, setOver] = useState<ProjectStatus | null>(null);
 
   return (
-    <div className="relative -mx-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0">
+    <div className="relative pb-2 lg:overflow-x-auto">
       <p className="mb-3 text-xs text-muted-foreground">
-        Drag a card to another column, or use its ⋯ menu to move it.
+        <span className="hidden md:inline">
+          Drag a card to another column, or use its ⋯ menu to move it.
+        </span>
+        <span className="md:hidden">Use a card&apos;s ⋯ menu to move it to another column.</span>
       </p>
-      <div className="grid min-w-[880px] grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:min-w-[880px] lg:grid-cols-4">
         {ORDER.map((status) => {
           const items = projects.filter((p) => p.status === status);
           const meta = PROJECT_STATUSES[status];
@@ -377,7 +442,7 @@ function Board({
                 if (p) onMove(p, status);
               }}
               className={cn(
-                "flex min-h-64 flex-col gap-3 rounded-card border bg-muted/50 p-3 transition-colors",
+                "flex flex-col gap-3 md:min-h-64 rounded-card border bg-muted/50 p-3 transition-colors",
                 over === status && "border-primary bg-chip-green/40",
               )}
             >
@@ -424,6 +489,12 @@ function Board({
                   </div>
                   <p className="mt-0.5 text-xs text-muted-foreground">
                     {clientName.get(p.client_id) ?? "Unknown client"}
+                    {p.application_id && appName.get(p.application_id)
+                      ? ` · ${appName.get(p.application_id)}`
+                      : ""}
+                  </p>
+                  <p className="mt-2 inline-flex rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                    {PROJECT_STAGES[p.stage].label}
                   </p>
                   <div className="mt-3 flex items-center justify-between gap-2 text-xs">
                     <span className="flex items-center gap-1 text-muted-foreground">
@@ -447,12 +518,14 @@ function Board({
 function ProjectForm({
   project,
   clients,
+  applications,
   defaultClientId,
   onCancel,
   onSaved,
 }: {
   project?: Project;
   clients: ClientOption[];
+  applications: AppOption[];
   defaultClientId?: string;
   onCancel: () => void;
   onSaved: (message: string) => void;
@@ -467,9 +540,12 @@ function ProjectForm({
   );
   const errors = state.fieldErrors ?? {};
   const err = (name: keyof typeof errors) => errorProps(name, errors[name]);
+  const [clientId, setClientId] = useState(project?.client_id ?? defaultClientId ?? "");
+  const [appId, setAppId] = useState(project?.application_id ?? "");
+  const clientApps = applications.filter((a) => a.client_id === clientId);
 
   return (
-    <form action={action} noValidate className="flex flex-col gap-4">
+    <form onSubmit={submitWithoutReset(action)} noValidate className="flex flex-col gap-4">
       {project && <input type="hidden" name="id" value={project.id} />}
 
       {state.message && !state.ok && (
@@ -496,7 +572,11 @@ function ProjectForm({
         <select
           id="f-client_id"
           name="client_id"
-          defaultValue={project?.client_id ?? defaultClientId ?? ""}
+          value={clientId}
+          onChange={(e) => {
+            setClientId(e.target.value);
+            setAppId("");
+          }}
           required
           className={inputClass}
           {...err("client_id")}
@@ -511,21 +591,67 @@ function ProjectForm({
           ))}
         </select>
       </Field>
-      <Field label="Status" name="status" error={errors.status}>
+      <Field
+        label="Application"
+        name="application_id"
+        error={errors.application_id}
+        hint={
+          !clientId
+            ? "Choose a client first."
+            : clientApps.length === 0
+              ? "This client has no applications yet. Add one on the Applications page."
+              : "The application this project creates or changes. Optional."
+        }
+      >
         <select
-          id="f-status"
-          name="status"
-          defaultValue={project?.status ?? "not_started"}
+          id="f-application_id"
+          name="application_id"
+          value={appId}
+          onChange={(e) => setAppId(e.target.value)}
+          disabled={!clientId}
           className={inputClass}
-          {...err("status")}
+          {...err("application_id")}
         >
-          {ORDER.map((s) => (
-            <option key={s} value={s}>
-              {PROJECT_STATUSES[s].label}
+          <option value="">None</option>
+          {clientApps.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
             </option>
           ))}
         </select>
       </Field>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Stage" name="stage" error={errors.stage}>
+          <select
+            id="f-stage"
+            name="stage"
+            defaultValue={project?.stage ?? "design"}
+            className={inputClass}
+            {...err("stage")}
+          >
+            {STAGE_ORDER.map((s) => (
+              <option key={s} value={s}>
+                {PROJECT_STAGES[s].label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Status" name="status" error={errors.status}>
+          <select
+            id="f-status"
+            name="status"
+            defaultValue={project?.status ?? "not_started"}
+            className={inputClass}
+            {...err("status")}
+          >
+            {ORDER.map((s) => (
+              <option key={s} value={s}>
+                {PROJECT_STATUSES[s].label}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Due date" name="due_date" error={errors.due_date}>
           <input

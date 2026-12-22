@@ -15,6 +15,8 @@ import {
   CardHeader,
   EmptyState,
   PageHeader,
+  MobileCard,
+  MobileList,
   TableScroll,
   buttonClass,
   inputClass,
@@ -205,67 +207,90 @@ export function InvoiceWorkspace({
             }
           />
         ) : (
-          <TableScroll>
-            <table className="w-full border-separate border-spacing-0 [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:last-child_th]:border-b-0">
-              <thead>
-                <tr>
-                  <th scope="col" className={th}>
-                    Invoice
-                  </th>
-                  <th scope="col" className={th}>
-                    Client
-                  </th>
-                  <th scope="col" className={th}>
-                    Project
-                  </th>
-                  <th scope="col" className={th}>
-                    Issued
-                  </th>
-                  <th scope="col" className={th}>
-                    Due
-                  </th>
-                  <th scope="col" className={`${th} text-right`}>
-                    Total
-                  </th>
-                  <th scope="col" className={th}>
-                    Status
-                  </th>
-                  <th scope="col" className={`${th} w-12`}>
-                    <span className="sr-only">Actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {visible.map((i) => {
-                  const p = projectById.get(i.project_id);
-                  const status = INVOICE_STATUSES[i.display_status];
-                  return (
-                    <tr key={i.id} className="transition-colors hover:bg-muted/50">
-                      <th scope="row" className={`${tdStrong} text-left`}>
-                        <Link
-                          href={`/invoices/${i.id}`}
-                          className="rounded outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-primary"
-                        >
-                          {i.invoice_number}
-                        </Link>
-                      </th>
-                      <td className={td}>{p?.client_name ?? "Unknown"}</td>
-                      <td className={td}>{p?.name ?? "Unknown"}</td>
-                      <td className={td}>{formatDate(i.issue_date)}</td>
-                      <td className={td}>{formatDate(i.due_date)}</td>
-                      <td className={`${tdStrong} text-right`}>{formatRand(i.total)}</td>
-                      <td className={td}>
-                        <Badge tone={status.badge}>{status.label}</Badge>
-                      </td>
-                      <td className={`${td} py-1 text-right`}>
-                        <RowMenu label={i.invoice_number} items={menuItems(i)} />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </TableScroll>
+          <>
+            <MobileList label="Invoices">
+              {visible.map((i) => {
+                const p = projectById.get(i.project_id);
+                const status = INVOICE_STATUSES[i.display_status];
+                return (
+                  <MobileCard
+                    key={i.id}
+                    title={i.invoice_number}
+                    subtitle={p?.client_name ?? "Unknown client"}
+                    href={`/invoices/${i.id}`}
+                    badge={<Badge tone={status.badge}>{status.label}</Badge>}
+                    menu={<RowMenu label={i.invoice_number} items={menuItems(i)} />}
+                    fields={[
+                      { label: "Total", value: formatRand(i.total) },
+                      { label: "Due", value: formatDate(i.due_date) },
+                      { label: "Project", value: p?.name ?? "Unknown", wide: true },
+                    ]}
+                  />
+                );
+              })}
+            </MobileList>
+            <TableScroll>
+              <table className="w-full border-separate border-spacing-0 [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:last-child_th]:border-b-0">
+                <thead>
+                  <tr>
+                    <th scope="col" className={th}>
+                      Invoice
+                    </th>
+                    <th scope="col" className={th}>
+                      Client
+                    </th>
+                    <th scope="col" className={th}>
+                      Project
+                    </th>
+                    <th scope="col" className={th}>
+                      Issued
+                    </th>
+                    <th scope="col" className={th}>
+                      Due
+                    </th>
+                    <th scope="col" className={`${th} text-right`}>
+                      Total
+                    </th>
+                    <th scope="col" className={th}>
+                      Status
+                    </th>
+                    <th scope="col" className={`${th} w-12`}>
+                      <span className="sr-only">Actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visible.map((i) => {
+                    const p = projectById.get(i.project_id);
+                    const status = INVOICE_STATUSES[i.display_status];
+                    return (
+                      <tr key={i.id} className="transition-colors hover:bg-muted/50">
+                        <th scope="row" className={`${tdStrong} text-left`}>
+                          <Link
+                            href={`/invoices/${i.id}`}
+                            className="rounded outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-primary"
+                          >
+                            {i.invoice_number}
+                          </Link>
+                        </th>
+                        <td className={td}>{p?.client_name ?? "Unknown"}</td>
+                        <td className={td}>{p?.name ?? "Unknown"}</td>
+                        <td className={td}>{formatDate(i.issue_date)}</td>
+                        <td className={td}>{formatDate(i.due_date)}</td>
+                        <td className={`${tdStrong} text-right`}>{formatRand(i.total)}</td>
+                        <td className={td}>
+                          <Badge tone={status.badge}>{status.label}</Badge>
+                        </td>
+                        <td className={`${td} py-1 text-right`}>
+                          <RowMenu label={i.invoice_number} items={menuItems(i)} />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </TableScroll>
+          </>
         )}
       </Card>
 

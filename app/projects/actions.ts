@@ -1,10 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import type { ProjectStatus } from "@/lib/model";
+import type { ProjectStage, ProjectStatus } from "@/lib/model";
 import { db } from "@/lib/supabase";
 
-export type ProjectField = "name" | "client_id" | "status" | "due_date" | "budget" | "notes";
+export type ProjectField =
+  "name" | "client_id" | "status" | "stage" | "application_id" | "due_date" | "budget" | "notes";
 
 export type ProjectFormState = {
   ok: boolean;
@@ -13,6 +14,7 @@ export type ProjectFormState = {
 };
 
 const STATUSES: ProjectStatus[] = ["not_started", "in_progress", "on_hold", "completed"];
+const STAGES: ProjectStage[] = ["design", "build", "test", "deploy", "hypercare", "done"];
 
 function text(formData: FormData, name: string) {
   const value = formData.get(name);
@@ -21,6 +23,7 @@ function text(formData: FormData, name: string) {
 
 function refresh() {
   revalidatePath("/projects");
+  revalidatePath("/applications");
   revalidatePath("/clients");
   revalidatePath("/invoices");
   revalidatePath("/");
@@ -36,6 +39,8 @@ export async function saveProject(
     name: text(formData, "name"),
     client_id: text(formData, "client_id"),
     status: text(formData, "status") as ProjectStatus,
+    stage: (text(formData, "stage") || "design") as ProjectStage,
+    application_id: text(formData, "application_id") || null,
     due_date: text(formData, "due_date") || null,
     budget: budgetText === "" ? null : Number(budgetText),
     notes: text(formData, "notes") || null,
@@ -46,6 +51,7 @@ export async function saveProject(
   else if (values.name.length > 200) fieldErrors.name = "Keep it under 200 characters.";
   if (!values.client_id) fieldErrors.client_id = "Choose a client.";
   if (!STATUSES.includes(values.status)) fieldErrors.status = "Choose a status.";
+  if (!STAGES.includes(values.stage)) fieldErrors.stage = "Choose a stage.";
   if (values.due_date && !/^\d{4}-\d{2}-\d{2}$/.test(values.due_date))
     fieldErrors.due_date = "Enter a valid date.";
   if (values.budget !== null && (!Number.isFinite(values.budget) || values.budget < 0))
@@ -65,6 +71,13 @@ export async function saveProject(
         ok: false,
         message: "That client no longer exists. Choose another one.",
         fieldErrors: { client_id: "Choose a client." },
+      };
+    }
+    if (error.code === "23514") {
+      return {
+        ok: false,
+        message: "That application belongs to a different client.",
+        fieldErrors: { application_id: "Choose one of this client's applications, or none." },
       };
     }
     return { ok: false, message: "The project could not be saved. Please try again." };
