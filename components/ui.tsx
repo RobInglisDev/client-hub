@@ -60,7 +60,7 @@ export function PageHeader({
 
 /** Wraps a data table so wide tables scroll sideways inside their card on a phone. */
 export function TableScroll({ children }: { children: React.ReactNode }) {
-  return <div className="overflow-x-auto">{children}</div>;
+  return <div className="relative overflow-x-auto">{children}</div>;
 }
 
 export const th =
@@ -69,11 +69,40 @@ export const td = "px-4 py-3 text-sm text-muted-foreground border-b whitespace-n
 export const tdStrong =
   "px-4 py-3 text-sm font-semibold text-foreground border-b whitespace-nowrap sm:px-5";
 
-export function EmptyState({ title, body }: { title: string; body: string }) {
+export function EmptyState({
+  title,
+  body,
+  action,
+}: {
+  title: string;
+  body: string;
+  action?: React.ReactNode;
+}) {
   return (
-    <div className="px-5 py-12 text-center">
+    <div className="flex flex-col items-center px-5 py-12 text-center">
       <p className="font-semibold">{title}</p>
       <p className="mt-1 text-sm text-muted-foreground">{body}</p>
+      {action && <div className="mt-4">{action}</div>}
     </div>
   );
 }
+
+const BUTTON_BASE =
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-60";
+
+const BUTTON_VARIANTS = {
+  primary: "bg-primary text-primary-foreground hover:bg-primary-hover",
+  secondary: "border bg-card text-foreground hover:bg-muted",
+  danger: "bg-danger-fg text-primary-foreground hover:opacity-90",
+  ghost: "text-muted-foreground hover:bg-muted hover:text-foreground",
+};
+
+export type ButtonVariant = keyof typeof BUTTON_VARIANTS;
+
+/** Class names for a button or a link that looks like one. */
+export function buttonClass(variant: ButtonVariant = "primary", className?: string) {
+  return cn(BUTTON_BASE, BUTTON_VARIANTS[variant], className);
+}
+
+export const inputClass =
+  "block w-full min-h-11 rounded-lg border bg-card px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/70 outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/30 aria-[invalid=true]:border-danger-fg";
