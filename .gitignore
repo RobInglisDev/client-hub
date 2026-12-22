@@ -1,0 +1,23 @@
+# dependencies and build output
+node_modules/
+.next/
+out/
+build/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# secrets: real values live in .env.local (and in Vercel). Only the example is committed.
+.env*
+!.env.example
+
+# deploy tooling and logs
+.vercel/
+npm-debug.log*
+
+# editor and OS files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db

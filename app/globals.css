@@ -1,0 +1,98 @@
+@import "tailwindcss";
+
+/*
+  Client Hub design tokens (Option C, Charcoal & Emerald). Every colour in the app comes from here.
+  Never hard-code a colour in a component; to change the look, change these values.
+*/
+:root {
+  --background: #f6f6f3;
+  --foreground: #1c1c1e;
+  --card: #ffffff;
+  --muted: #eef4f0;
+  --muted-foreground: #5e5e58;
+  --border: #d8e6de;
+  --primary: #047857;
+  --primary-hover: #065f46;
+  --primary-foreground: #ffffff;
+  --accent-amber: #b45309;
+  --chip-green: #d1fae5;
+  --chip-amber: #fef3c7;
+  --sidebar: #1c1c1e;
+  --sidebar-foreground: #c4c4be;
+  --sidebar-muted: #2a2a2d;
+  --hero: #1c1c1e;
+  --hero-foreground: #ffffff;
+  --hero-muted: #a7f3d0;
+
+  /* Status badges: lighter mint for success so it stays distinct from the emerald accent. */
+  --success-bg: #dcfce7;
+  --success-fg: #166534;
+  --warning-bg: #fef3c7;
+  --warning-fg: #92400e;
+  --danger-bg: #fee2e2;
+  --danger-fg: #991b1b;
+  --neutral-bg: #f1f1ee;
+  --neutral-fg: #52524e;
+  --info-bg: #e0f2fe;
+  --info-fg: #075985;
+
+  --bar-paid: #4ade80;
+  --bar-pending: #fbbf24;
+  --bar-overdue: #f87171;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent-amber: var(--accent-amber);
+  --color-chip-green: var(--chip-green);
+  --color-chip-amber: var(--chip-amber);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-hero: var(--hero);
+  --color-hero-foreground: var(--hero-foreground);
+  --color-hero-muted: var(--hero-muted);
+  --color-success-bg: var(--success-bg);
+  --color-success-fg: var(--success-fg);
+  --color-warning-bg: var(--warning-bg);
+  --color-warning-fg: var(--warning-fg);
+  --color-danger-bg: var(--danger-bg);
+  --color-danger-fg: var(--danger-fg);
+  --color-neutral-bg: var(--neutral-bg);
+  --color-neutral-fg: var(--neutral-fg);
+  --color-info-bg: var(--info-bg);
+  --color-info-fg: var(--info-fg);
+  --color-bar-paid: var(--bar-paid);
+  --color-bar-pending: var(--bar-pending);
+  --color-bar-overdue: var(--bar-overdue);
+  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --radius-card: 12px;
+  --shadow-card: 0 1px 2px rgb(28 28 30 / 0.05), 0 4px 12px rgb(28 28 30 / 0.04);
+  --shadow-hero: 0 6px 18px rgb(28 28 30 / 0.18);
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.01em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
