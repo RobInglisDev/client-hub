@@ -50,7 +50,7 @@ export type InvoiceStatus = "paid" | "pending" | "overdue";
 export type Invoice = {
   id: string;
   invoice_number: string;
-  project_id: string;
+  project_id: string | null;
   client_id: string;
   issue_date: string;
   due_date: string;

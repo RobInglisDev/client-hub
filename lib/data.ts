@@ -133,11 +133,13 @@ export async function getInvoiceDetail(id: string) {
       .select("id, company_name, contact_name, email, phone, status, notes")
       .eq("id", invoice.client_id)
       .maybeSingle(),
-    db()
-      .from("projects")
-      .select("id, client_id, name, status, due_date, budget, notes, application_id, stage")
-      .eq("id", invoice.project_id)
-      .maybeSingle(),
+    invoice.project_id
+      ? db()
+          .from("projects")
+          .select("id, client_id, name, status, due_date, budget, notes, application_id, stage")
+          .eq("id", invoice.project_id)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
   ]);
   if (client.error) fail("invoice client", client.error);
   if (project.error) fail("invoice project", project.error);

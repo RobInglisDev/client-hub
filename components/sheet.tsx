@@ -39,7 +39,11 @@ export function Sheet({
   return (
     <dialog
       ref={ref}
-      onClose={onClose}
+      // The browser also fires "close" when this panel is closed because another one opened.
+      // Only report it while the panel is meant to be open, so it can't shut the new one.
+      onClose={() => {
+        if (open) onClose();
+      }}
       onCancel={(e) => {
         e.preventDefault();
         onClose();

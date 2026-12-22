@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useActionState, useMemo, useState } from "react";
 import { ExternalLink, Eye, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -35,6 +37,7 @@ import {
   type ProjectStatus,
 } from "@/lib/model";
 import { formatDate } from "@/lib/format";
+import { href } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 import { deleteApplication, saveApplication, type ApplicationFormState } from "./actions";
 
@@ -47,7 +50,12 @@ type LinkedProject = {
   stage: ProjectStage;
   due_date: string | null;
 };
-type Panel = { kind: "add" } | { kind: "edit"; id: string } | { kind: "view"; id: string } | null;
+export type ApplicationPanel =
+  | { kind: "add"; clientId?: string }
+  | { kind: "edit"; id: string; fromView?: boolean }
+  | { kind: "view"; id: string }
+  | null;
+type Panel = ApplicationPanel;
 
 const STATUS_ORDER: AppStatus[] = ["in_development", "live", "retired"];
 const TYPE_ORDER: AppType[] = ["web", "phone", "other"];
@@ -61,16 +69,34 @@ export function ApplicationWorkspace({
   applications,
   clients,
   projects,
-  initialOpen,
+  initialPanel = null,
+  back,
 }: {
   applications: Application[];
   clients: ClientOption[];
   projects: LinkedProject[];
-  initialOpen?: string;
+  initialPanel?: Panel;
+  /** Where to go when the panel that was opened from a link is closed. */
+  back?: string;
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<AppStatus | "all">("all");
-  const [panel, setPanel] = useState<Panel>(initialOpen ? { kind: "view", id: initialOpen } : null);
+  const [panel, setPanel] = useState<Panel>(initialPanel);
+  const [returnTo, setReturnTo] = useState(back);
+  const router = useRouter();
+
+  /** Close the panel: back to the app's details after an edit, else back to where it was opened from. */
+  function closePanel() {
+    if (panel?.kind === "edit" && panel.fromView) {
+      setPanel({ kind: "view", id: panel.id });
+      return;
+    }
+    setPanel(null);
+    if (returnTo) {
+      setReturnTo(undefined);
+      router.push(returnTo);
+    }
+  }
   const [toDelete, setToDelete] = useState<Application | null>(null);
   const [notice, setNotice] = useNotice();
 
@@ -307,7 +333,7 @@ export function ApplicationWorkspace({
 
       <Sheet
         open={panel?.kind === "add" || (panel?.kind === "edit" && !!current)}
-        onClose={() => setPanel(null)}
+        onClose={closePanel}
         title={panel?.kind === "edit" ? "Edit application" : "Add application"}
         description={panel?.kind === "edit" ? current?.name : "Fields marked * are required."}
       >
@@ -316,9 +342,10 @@ export function ApplicationWorkspace({
             key={panel.kind === "edit" ? panel.id : "new"}
             application={panel.kind === "edit" ? current : undefined}
             clients={clients}
-            onCancel={() => setPanel(null)}
+            lockedClientId={panel.kind === "add" ? panel.clientId : undefined}
+            onCancel={closePanel}
             onSaved={(message) => {
-              setPanel(null);
+              closePanel();
               setNotice({ text: message, tone: "ok" });
             }}
           />
@@ -327,7 +354,7 @@ export function ApplicationWorkspace({
 
       <Sheet
         open={panel?.kind === "view" && !!current}
-        onClose={() => setPanel(null)}
+        onClose={closePanel}
         wide
         title={current?.name ?? "Application"}
         description={
@@ -351,7 +378,7 @@ export function ApplicationWorkspace({
               <button
                 type="button"
                 className={buttonClass()}
-                onClick={() => setPanel({ kind: "edit", id: current.id })}
+                onClick={() => setPanel({ kind: "edit", id: current.id, fromView: true })}
               >
                 <Pencil className="size-4" aria-hidden="true" />
                 Edit application
@@ -423,6 +450,7 @@ function ApplicationDetail({
   clientName: string;
   projects: LinkedProject[];
 }) {
+  const self = href("/applications", { open: a.id });
   const links = [
     { label: "Live link", url: a.live_url },
     { label: "Code", url: a.code_url },
@@ -475,29 +503,45 @@ function ApplicationDetail({
       </dl>
 
       <section aria-labelledby="app-projects">
-        <h3 id="app-projects" className="text-sm font-bold">
-          Project history
-        </h3>
-        <p className="mt-0.5 text-xs text-muted-foreground">
-          Every project that built or changed this application.
-        </p>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h3 id="app-projects" className="text-sm font-bold">
+              Project history
+            </h3>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Every project that built or changed this application.
+            </p>
+          </div>
+          <Link
+            href={href("/projects", { new: "1", client: a.client_id, app: a.id, back: self })}
+            className={buttonClass("secondary", "shrink-0")}
+          >
+            <Plus className="size-4" aria-hidden="true" />
+            New project
+          </Link>
+        </div>
         {projects.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted-foreground">
-            No projects linked yet. Link one from its edit form on the Projects page.
+            No projects linked yet. Start one with New project.
           </p>
         ) : (
           <ul className="mt-2 flex flex-col divide-y">
             {projects.map((p) => (
-              <li key={p.id} className="flex items-center justify-between gap-3 py-3">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold">{p.name}</p>
-                  <p className="text-xs text-muted-foreground">
-                    Stage: {PROJECT_STAGES[p.stage].label} · due {formatDate(p.due_date)}
-                  </p>
-                </div>
-                <Badge tone={PROJECT_STATUSES[p.status].badge}>
-                  {PROJECT_STATUSES[p.status].label}
-                </Badge>
+              <li key={p.id}>
+                <Link
+                  href={href("/projects", { open: p.id, back: self })}
+                  className="flex min-h-11 items-center justify-between gap-3 rounded py-3 outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-semibold">{p.name}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      Stage: {PROJECT_STAGES[p.stage].label} · due {formatDate(p.due_date)}
+                    </span>
+                  </span>
+                  <Badge tone={PROJECT_STATUSES[p.status].badge}>
+                    {PROJECT_STATUSES[p.status].label}
+                  </Badge>
+                </Link>
               </li>
             ))}
           </ul>
@@ -510,11 +554,14 @@ function ApplicationDetail({
 function ApplicationForm({
   application,
   clients,
+  lockedClientId,
   onCancel,
   onSaved,
 }: {
   application?: Application;
   clients: ClientOption[];
+  /** Fills in and locks the client when started from a client's screen. */
+  lockedClientId?: string;
   onCancel: () => void;
   onSaved: (message: string) => void;
 }) {
@@ -554,11 +601,13 @@ function ApplicationForm({
           {...err("name")}
         />
       </Field>
+      {lockedClientId && <input type="hidden" name="client_id" value={lockedClientId} />}
       <Field label="Client" name="client_id" required error={errors.client_id}>
         <select
           id="f-client_id"
-          name="client_id"
-          defaultValue={application?.client_id ?? ""}
+          name={lockedClientId ? undefined : "client_id"}
+          disabled={!!lockedClientId}
+          defaultValue={application?.client_id ?? lockedClientId ?? ""}
           required
           className={inputClass}
           {...err("client_id")}

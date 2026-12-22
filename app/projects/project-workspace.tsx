@@ -1,9 +1,12 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useActionState, useMemo, useOptimistic, useState, useTransition } from "react";
 import {
   ArrowRight,
   CalendarDays,
+  Eye,
   Columns3,
   Pencil,
   Plus,
@@ -35,17 +38,33 @@ import {
 import {
   PROJECT_STAGES,
   PROJECT_STATUSES,
+  type BadgeTone,
   type Project,
   type ProjectStage,
   type ProjectStatus,
 } from "@/lib/model";
 import { formatDate, formatRand } from "@/lib/format";
+import { href } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 import { deleteProject, saveProject, setProjectStatus, type ProjectFormState } from "./actions";
 
 type ClientOption = { id: string; company_name: string };
 type AppOption = { id: string; client_id: string; name: string };
-type Panel = { kind: "add" } | { kind: "edit"; id: string } | null;
+export type ProjectPreset = { clientId?: string; applicationId?: string };
+export type ProjectPanel =
+  | { kind: "add"; preset?: ProjectPreset }
+  | { kind: "edit"; id: string; fromView?: boolean }
+  | { kind: "view"; id: string }
+  | null;
+type Panel = ProjectPanel;
+export type ProjectInvoice = {
+  id: string;
+  project_id: string;
+  invoice_number: string;
+  due_date: string;
+  total: number;
+  status: { label: string; badge: BadgeTone };
+};
 type View = "table" | "board";
 
 const ORDER: ProjectStatus[] = ["not_started", "in_progress", "on_hold", "completed"];
@@ -56,16 +75,38 @@ export function ProjectWorkspace({
   clients,
   invoicedByProject,
   applications,
+  invoices,
+  initialPanel = null,
+  back,
 }: {
   projects: Project[];
   clients: ClientOption[];
   invoicedByProject: Record<string, number>;
   applications: AppOption[];
+  invoices: ProjectInvoice[];
+  initialPanel?: Panel;
+  /** Where to go when the panel that was opened from a link is closed. */
+  back?: string;
 }) {
   const [view, setView] = useState<View>("table");
   const [query, setQuery] = useState("");
   const [clientFilter, setClientFilter] = useState("all");
-  const [panel, setPanel] = useState<Panel>(null);
+  const [panel, setPanel] = useState<Panel>(initialPanel);
+  const [returnTo, setReturnTo] = useState(back);
+  const router = useRouter();
+
+  /** Close the panel: back to the project's details after an edit, else back to where it was opened from. */
+  function closePanel() {
+    if (panel?.kind === "edit" && panel.fromView) {
+      setPanel({ kind: "view", id: panel.id });
+      return;
+    }
+    setPanel(null);
+    if (returnTo) {
+      setReturnTo(undefined);
+      router.push(returnTo);
+    }
+  }
   const [toDelete, setToDelete] = useState<Project | null>(null);
   const [notice, setNotice] = useNotice();
   const [, startTransition] = useTransition();
@@ -108,6 +149,7 @@ export function ProjectWorkspace({
 
   function menuItems(p: Project): RowMenuItem[] {
     return [
+      { label: "View details", icon: Eye, onSelect: () => setPanel({ kind: "view", id: p.id }) },
       { label: "Edit", icon: Pencil, onSelect: () => setPanel({ kind: "edit", id: p.id }) },
       ...ORDER.filter((s) => s !== p.status).map((s) => ({
         label: `Move to ${PROJECT_STATUSES[s].label}`,
@@ -119,6 +161,7 @@ export function ProjectWorkspace({
   }
 
   const editing = panel?.kind === "edit" ? projects.find((p) => p.id === panel.id) : undefined;
+  const viewing = panel?.kind === "view" ? projects.find((p) => p.id === panel.id) : undefined;
   const inProgress = shown.filter((p) => p.status === "in_progress").length;
   const filtering = query.trim() !== "" || clientFilter !== "all";
 
@@ -247,7 +290,7 @@ export function ProjectWorkspace({
                 key={p.id}
                 title={p.name}
                 subtitle={clientName.get(p.client_id) ?? "Unknown client"}
-                onOpen={() => setPanel({ kind: "edit", id: p.id })}
+                onOpen={() => setPanel({ kind: "view", id: p.id })}
                 badge={
                   <Badge tone={PROJECT_STATUSES[p.status].badge}>
                     {PROJECT_STATUSES[p.status].label}
@@ -310,7 +353,7 @@ export function ProjectWorkspace({
                     <th scope="row" className={`${tdStrong} text-left`}>
                       <button
                         type="button"
-                        onClick={() => setPanel({ kind: "edit", id: p.id })}
+                        onClick={() => setPanel({ kind: "view", id: p.id })}
                         className="rounded text-left outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-primary"
                       >
                         {p.name}
@@ -348,14 +391,14 @@ export function ProjectWorkspace({
           clientName={clientName}
           appName={appName}
           onMove={move}
-          onOpen={(p) => setPanel({ kind: "edit", id: p.id })}
+          onOpen={(p) => setPanel({ kind: "view", id: p.id })}
           menuItems={menuItems}
         />
       )}
 
       <Sheet
         open={panel?.kind === "add" || (panel?.kind === "edit" && !!editing)}
-        onClose={() => setPanel(null)}
+        onClose={closePanel}
         title={panel?.kind === "edit" ? "Edit project" : "Add project"}
         description={panel?.kind === "edit" ? editing?.name : "Fields marked * are required."}
       >
@@ -366,11 +409,58 @@ export function ProjectWorkspace({
             clients={clients}
             applications={applications}
             defaultClientId={clientFilter !== "all" ? clientFilter : undefined}
-            onCancel={() => setPanel(null)}
+            preset={panel.kind === "add" ? panel.preset : undefined}
+            onCancel={closePanel}
             onSaved={(message) => {
-              setPanel(null);
+              closePanel();
               setNotice({ text: message, tone: "ok" });
             }}
+          />
+        )}
+      </Sheet>
+
+      <Sheet
+        open={panel?.kind === "view" && !!viewing}
+        onClose={closePanel}
+        wide
+        title={viewing?.name ?? "Project"}
+        description={
+          viewing && (
+            <Badge tone={PROJECT_STATUSES[viewing.status].badge}>
+              {PROJECT_STATUSES[viewing.status].label}
+            </Badge>
+          )
+        }
+        footer={
+          viewing && (
+            <div className="flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                className={buttonClass("ghost", "text-danger-fg hover:text-danger-fg")}
+                onClick={() => setToDelete(viewing)}
+              >
+                <Trash2 className="size-4" aria-hidden="true" />
+                Delete
+              </button>
+              <button
+                type="button"
+                className={buttonClass()}
+                onClick={() => setPanel({ kind: "edit", id: viewing.id, fromView: true })}
+              >
+                <Pencil className="size-4" aria-hidden="true" />
+                Edit project
+              </button>
+            </div>
+          )
+        }
+      >
+        {viewing && (
+          <ProjectDetail
+            project={viewing}
+            clientName={clientName.get(viewing.client_id) ?? "Unknown client"}
+            appName={viewing.application_id ? appName.get(viewing.application_id) : undefined}
+            invoiced={invoicedByProject[viewing.id] ?? 0}
+            invoices={invoices.filter((i) => i.project_id === viewing.id)}
           />
         )}
       </Sheet>
@@ -520,6 +610,7 @@ function ProjectForm({
   clients,
   applications,
   defaultClientId,
+  preset,
   onCancel,
   onSaved,
 }: {
@@ -527,6 +618,8 @@ function ProjectForm({
   clients: ClientOption[];
   applications: AppOption[];
   defaultClientId?: string;
+  /** Fills in (and locks) the client, and the application, when started from a client or app. */
+  preset?: ProjectPreset;
   onCancel: () => void;
   onSaved: (message: string) => void;
 }) {
@@ -540,8 +633,11 @@ function ProjectForm({
   );
   const errors = state.fieldErrors ?? {};
   const err = (name: keyof typeof errors) => errorProps(name, errors[name]);
-  const [clientId, setClientId] = useState(project?.client_id ?? defaultClientId ?? "");
-  const [appId, setAppId] = useState(project?.application_id ?? "");
+  const lockedClient = !project ? preset?.clientId : undefined;
+  const [clientId, setClientId] = useState(
+    project?.client_id ?? lockedClient ?? defaultClientId ?? "",
+  );
+  const [appId, setAppId] = useState(project?.application_id ?? preset?.applicationId ?? "");
   const clientApps = applications.filter((a) => a.client_id === clientId);
 
   return (
@@ -571,7 +667,8 @@ function ProjectForm({
       <Field label="Client" name="client_id" required error={errors.client_id}>
         <select
           id="f-client_id"
-          name="client_id"
+          name={lockedClient ? undefined : "client_id"}
+          disabled={!!lockedClient}
           value={clientId}
           onChange={(e) => {
             setClientId(e.target.value);
@@ -591,6 +688,7 @@ function ProjectForm({
           ))}
         </select>
       </Field>
+      {lockedClient && <input type="hidden" name="client_id" value={clientId} />}
       <Field
         label="Application"
         name="application_id"
@@ -695,5 +793,108 @@ function ProjectForm({
         </button>
       </div>
     </form>
+  );
+}
+
+function ProjectDetail({
+  project: p,
+  clientName,
+  appName,
+  invoiced,
+  invoices,
+}: {
+  project: Project;
+  clientName: string;
+  appName?: string;
+  invoiced: number;
+  invoices: ProjectInvoice[];
+}) {
+  const self = href("/projects", { open: p.id });
+  return (
+    <div className="flex flex-col gap-6">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-card border bg-muted/40 p-4 text-sm">
+        <div className="min-w-0">
+          <dt className="text-xs text-muted-foreground">Client</dt>
+          <dd className="font-semibold">{clientName}</dd>
+        </div>
+        <div className="min-w-0">
+          <dt className="text-xs text-muted-foreground">Application</dt>
+          <dd className="font-semibold">
+            {p.application_id && appName ? (
+              <Link
+                href={href("/applications", { open: p.application_id, back: self })}
+                className="text-primary hover:text-primary-hover"
+              >
+                {appName}
+              </Link>
+            ) : (
+              <span className="text-muted-foreground">None</span>
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted-foreground">Stage</dt>
+          <dd className="font-semibold">{PROJECT_STAGES[p.stage].label}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted-foreground">Due</dt>
+          <dd className="font-semibold">{formatDate(p.due_date)}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted-foreground">Budget</dt>
+          <dd className="font-semibold">{p.budget === null ? "None" : formatRand(p.budget)}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted-foreground">Invoiced</dt>
+          <dd className="font-semibold">{formatRand(invoiced)}</dd>
+        </div>
+        {p.notes && (
+          <p className="col-span-2 border-t pt-3 whitespace-pre-line text-muted-foreground">
+            {p.notes}
+          </p>
+        )}
+      </dl>
+
+      <section aria-labelledby="project-invoices">
+        <div className="flex items-center justify-between gap-3">
+          <h3 id="project-invoices" className="text-sm font-bold">
+            Invoices
+          </h3>
+          <Link
+            href={href("/invoices", { new: "1", project: p.id, back: self })}
+            className={buttonClass("secondary", "min-h-11")}
+          >
+            <Plus className="size-4" aria-hidden="true" />
+            New invoice
+          </Link>
+        </div>
+        {invoices.length === 0 ? (
+          <p className="py-6 text-center text-sm text-muted-foreground">
+            No invoices for this project yet.
+          </p>
+        ) : (
+          <ul className="mt-2 flex flex-col divide-y">
+            {invoices.map((i) => (
+              <li key={i.id}>
+                <Link
+                  href={href(`/invoices/${i.id}`, { back: self })}
+                  className="flex items-center justify-between gap-3 rounded py-3 outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold">
+                      {i.invoice_number} · {formatRand(i.total)}
+                    </span>
+                    <span className="block text-xs text-muted-foreground">
+                      Due {formatDate(i.due_date)}
+                    </span>
+                  </span>
+                  <Badge tone={i.status.badge}>{i.status.label}</Badge>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
   );
 }

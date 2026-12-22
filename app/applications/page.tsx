@@ -1,15 +1,24 @@
 import { getAll } from "@/lib/data";
-import { ApplicationWorkspace } from "./application-workspace";
+import { one, safeBack } from "@/lib/nav";
+import { ApplicationWorkspace, type ApplicationPanel } from "./application-workspace";
 
 export const metadata = { title: "Applications" };
 
 export default async function ApplicationsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ open?: string | string[] }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const [{ applications, clients, projects }, params] = await Promise.all([getAll(), searchParams]);
-  const open = typeof params.open === "string" ? params.open : undefined;
+
+  // Links from other screens: ?open=<id> or ?new=1&client=<id>, with &back=<where to return>.
+  const open = one(params.open);
+  const initialPanel: ApplicationPanel =
+    open && applications.some((a) => a.id === open)
+      ? { kind: "view", id: open }
+      : one(params.new)
+        ? { kind: "add", clientId: one(params.client) }
+        : null;
 
   return (
     <ApplicationWorkspace
@@ -25,7 +34,8 @@ export default async function ApplicationsPage({
           stage: p.stage,
           due_date: p.due_date,
         }))}
-      initialOpen={applications.some((a) => a.id === open) ? open : undefined}
+      initialPanel={initialPanel}
+      back={initialPanel ? safeBack(params.back) : undefined}
     />
   );
 }
