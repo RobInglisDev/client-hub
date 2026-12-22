@@ -151,7 +151,14 @@ export default async function DashboardPage() {
                     const s = INVOICE_STATUSES[i.display_status];
                     return (
                       <tr key={i.id}>
-                        <td className={tdStrong}>{i.invoice_number}</td>
+                        <td className={tdStrong}>
+                          <Link
+                            href={`/invoices/${i.id}`}
+                            className="rounded outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-primary"
+                          >
+                            {i.invoice_number}
+                          </Link>
+                        </td>
                         <td className={td}>{clientById.get(i.client_id)?.company_name}</td>
                         <td className={td}>{formatDate(i.due_date)}</td>
                         <td className={`${tdStrong} text-right`}>{formatRand(i.total)}</td>
