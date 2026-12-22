@@ -37,7 +37,18 @@ export type Invoice = {
   due_date: string;
   paid_date: string | null;
   total: number;
+  notes: string | null;
   display_status: InvoiceStatus;
+};
+
+export type InvoiceLine = {
+  id: string;
+  invoice_id: string;
+  position: number;
+  description: string;
+  quantity: number;
+  unit_price: number;
+  amount: number;
 };
 
 export const PROJECT_STATUSES: Record<ProjectStatus, { label: string; badge: BadgeTone }> = {
@@ -52,3 +63,18 @@ export const INVOICE_STATUSES: Record<InvoiceStatus, { label: string; badge: Bad
   pending: { label: "Pending", badge: "warning" },
   overdue: { label: "Overdue", badge: "danger" },
 };
+
+/** Today's date in South Africa as YYYY-MM-DD. */
+export function todayISO() {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Johannesburg" });
+}
+
+/** A YYYY-MM-DD date moved on by a number of days. */
+export function addDays(iso: string, days: number) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Invoices are due this many days after they are issued, unless changed. */
+export const PAYMENT_TERMS_DAYS = 30;

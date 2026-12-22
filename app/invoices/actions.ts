@@ -1,0 +1,155 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { todayISO } from "@/lib/model";
+import { db } from "@/lib/supabase";
+
+/*
+  Invoice create, edit, delete and paid/unpaid.
+  No VAT: the total is simply the sum of the lines, worked out by the database.
+  The client always comes from the chosen project (a database rule), and numbers are given by the database.
+*/
+
+export type InvoiceLineInput = { description: string; quantity: string; unit_price: string };
+
+export type InvoiceInput = {
+  id?: string;
+  project_id: string;
+  issue_date: string;
+  due_date: string;
+  notes: string;
+  lines: InvoiceLineInput[];
+};
+
+export type InvoiceResult = {
+  ok: boolean;
+  message: string;
+  id?: string;
+  fieldErrors?: Partial<Record<"project_id" | "issue_date" | "due_date" | "lines", string>>;
+  lineErrors?: Record<number, string>;
+};
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function refresh() {
+  revalidatePath("/invoices", "layout");
+  revalidatePath("/projects");
+  revalidatePath("/clients");
+  revalidatePath("/");
+}
+
+function toNumber(value: string) {
+  const cleaned = value.replace(/[\s,R]/gi, "");
+  return cleaned === "" ? NaN : Number(cleaned);
+}
+
+export async function saveInvoice(input: InvoiceInput): Promise<InvoiceResult> {
+  const fieldErrors: InvoiceResult["fieldErrors"] = {};
+  const lineErrors: Record<number, string> = {};
+
+  if (!input.project_id) fieldErrors.project_id = "Choose a project.";
+  if (!DATE.test(input.issue_date)) fieldErrors.issue_date = "Enter the issue date.";
+  if (!DATE.test(input.due_date)) fieldErrors.due_date = "Enter the due date.";
+  else if (DATE.test(input.issue_date) && input.due_date < input.issue_date)
+    fieldErrors.due_date = "The due date can't be before the issue date.";
+
+  const lines = input.lines
+    .map((l, index) => ({
+      index,
+      description: l.description.trim(),
+      quantity: toNumber(l.quantity),
+      unit_price: toNumber(l.unit_price),
+      blank: !l.description.trim() && !l.quantity.trim() && !l.unit_price.trim(),
+    }))
+    .filter((l) => !l.blank);
+
+  if (lines.length === 0) fieldErrors.lines = "Add at least one line.";
+  for (const l of lines) {
+    if (!l.description) lineErrors[l.index] = "Describe this line.";
+    else if (!Number.isFinite(l.quantity) || l.quantity <= 0)
+      lineErrors[l.index] = "Quantity must be more than 0.";
+    else if (!Number.isFinite(l.unit_price) || l.unit_price < 0)
+      lineErrors[l.index] = "Enter a price in Rands, like 2500.";
+  }
+
+  if (Object.keys(fieldErrors).length > 0 || Object.keys(lineErrors).length > 0) {
+    return { ok: false, message: "Please fix the highlighted fields.", fieldErrors, lineErrors };
+  }
+
+  const header = {
+    project_id: input.project_id,
+    issue_date: input.issue_date,
+    due_date: input.due_date,
+    notes: input.notes.trim() || null,
+  };
+
+  let id = input.id;
+  if (id) {
+    const { error } = await db().from("invoices").update(header).eq("id", id);
+    if (error) return failed("update", error);
+    const { error: clearError } = await db().from("invoice_lines").delete().eq("invoice_id", id);
+    if (clearError) return failed("update the lines of", clearError);
+  } else {
+    const { data, error } = await db().from("invoices").insert(header).select("id").single();
+    if (error || !data) return failed("create", error);
+    id = data.id as string;
+  }
+
+  const { error: lineError } = await db()
+    .from("invoice_lines")
+    .insert(
+      lines.map((l, i) => ({
+        invoice_id: id,
+        position: i + 1,
+        description: l.description,
+        quantity: l.quantity,
+        unit_price: l.unit_price,
+      })),
+    );
+  if (lineError) return failed("save the lines of", lineError);
+
+  refresh();
+  return { ok: true, message: input.id ? "Invoice updated." : "Invoice created.", id };
+}
+
+function failed(what: string, error: { message: string; code?: string } | null): InvoiceResult {
+  console.error(`Could not ${what} invoice:`, error?.message);
+  if (error?.code === "23503") {
+    return {
+      ok: false,
+      message: "That project no longer exists. Choose another one.",
+      fieldErrors: { project_id: "Choose a project." },
+    };
+  }
+  return { ok: false, message: `Could not ${what} the invoice. Please try again.` };
+}
+
+export async function setInvoicePaid(
+  id: string,
+  paid: boolean,
+  paidDate?: string,
+): Promise<{ ok: boolean; message: string }> {
+  if (!id) return { ok: false, message: "No invoice was chosen." };
+  const date = paidDate && DATE.test(paidDate) ? paidDate : todayISO();
+  const { error } = await db()
+    .from("invoices")
+    .update(paid ? { status: "paid", paid_date: date } : { status: "pending", paid_date: null })
+    .eq("id", id);
+  if (error) {
+    console.error("Could not change invoice status:", error.message);
+    return { ok: false, message: "The invoice could not be updated. Please try again." };
+  }
+  refresh();
+  return { ok: true, message: paid ? "Marked as paid." : "Marked as unpaid." };
+}
+
+export async function deleteInvoice(id: string): Promise<{ ok: boolean; message: string }> {
+  if (!id) return { ok: false, message: "No invoice was chosen." };
+  const { error } = await db().from("invoices").delete().eq("id", id);
+  if (error) {
+    console.error("Could not delete invoice:", error.message);
+    return { ok: false, message: "The invoice could not be deleted. Please try again." };
+  }
+  refresh();
+  return { ok: true, message: "Invoice deleted." };
+}

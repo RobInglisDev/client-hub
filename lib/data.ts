@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { db } from "@/lib/supabase";
 
 export * from "@/lib/model";
-import type { Client, ClientStatus, Invoice, Project } from "@/lib/model";
+import type { Client, ClientStatus, Invoice, InvoiceLine, Project } from "@/lib/model";
 
 function fail(what: string, error: { message: string } | null): never {
   console.error(`Could not load ${what}:`, error?.message);
@@ -50,7 +50,7 @@ export async function getInvoices(): Promise<Invoice[]> {
   const { data, error } = await db()
     .from("invoice_overview")
     .select(
-      "id, invoice_number, project_id, client_id, issue_date, due_date, paid_date, total, display_status",
+      "id, invoice_number, project_id, client_id, issue_date, due_date, paid_date, total, notes, display_status",
     )
     .order("issue_date", { ascending: false })
     .order("invoice_number", { ascending: false });
@@ -70,4 +70,59 @@ export async function getAll() {
   const projectById = new Map(projects.map((p) => [p.id, p]));
   const statusByCode = new Map(statuses.map((s) => [s.code, s]));
   return { statuses, clients, projects, invoices, clientById, projectById, statusByCode };
+}
+
+export async function getInvoiceLines(invoiceIds?: string[]): Promise<InvoiceLine[]> {
+  await connection();
+  let q = db()
+    .from("invoice_lines")
+    .select("id, invoice_id, position, description, quantity, unit_price, amount")
+    .order("position");
+  if (invoiceIds) q = q.in("invoice_id", invoiceIds);
+  const { data, error } = await q;
+  if (error || !data) fail("invoice lines", error);
+  return (data as InvoiceLine[]).map((l) => ({
+    ...l,
+    quantity: Number(l.quantity),
+    unit_price: Number(l.unit_price),
+    amount: Number(l.amount),
+  }));
+}
+
+/** One invoice with its lines, project and client, or null if it doesn't exist. */
+export async function getInvoiceDetail(id: string) {
+  await connection();
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const { data, error } = await db()
+    .from("invoice_overview")
+    .select(
+      "id, invoice_number, project_id, client_id, issue_date, due_date, paid_date, total, notes, display_status",
+    )
+    .eq("id", id)
+    .maybeSingle();
+  if (error) fail("invoice", error);
+  if (!data) return null;
+  const invoice = { ...(data as Invoice), total: Number((data as Invoice).total) };
+
+  const [lines, client, project] = await Promise.all([
+    getInvoiceLines([id]),
+    db()
+      .from("clients")
+      .select("id, company_name, contact_name, email, phone, status, notes")
+      .eq("id", invoice.client_id)
+      .maybeSingle(),
+    db()
+      .from("projects")
+      .select("id, client_id, name, status, due_date, budget, notes")
+      .eq("id", invoice.project_id)
+      .maybeSingle(),
+  ]);
+  if (client.error) fail("invoice client", client.error);
+  if (project.error) fail("invoice project", project.error);
+  return {
+    invoice,
+    lines,
+    client: client.data as Client | null,
+    project: project.data as Project | null,
+  };
 }
