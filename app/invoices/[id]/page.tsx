@@ -207,6 +207,26 @@ export default async function InvoicePage({
         <div className="keep-whole flex grow flex-col">
           <div className="flex justify-end pt-4">
             <div className="w-full sm:w-[330px] print:w-[330px]">
+              {invoice.deduction_amount > 0 && (
+                <dl className="pb-2 text-sm">
+                  <div className="flex justify-between gap-4 py-1">
+                    <dt>Subtotal</dt>
+                    <dd className="font-semibold whitespace-nowrap">
+                      {formatRand(invoice.subtotal)}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-4 border-b border-rule-soft py-1 pb-2">
+                    <dt>
+                      Less {invoice.deduction_label}
+                      {invoice.deduction_kind === "percent" &&
+                        ` (${Number(invoice.deduction_value)}%)`}
+                    </dt>
+                    <dd className="font-semibold whitespace-nowrap">
+                      - {formatRand(invoice.deduction_amount)}
+                    </dd>
+                  </div>
+                </dl>
+              )}
               <div className="flex items-baseline justify-between gap-4 border-b-[3px] border-double border-foreground pt-1 pb-2.5">
                 <span className="font-doc-serif text-lg font-semibold">Total due</span>
                 <span className="font-doc-serif text-[24px] leading-tight font-semibold sm:text-[27px] print:text-[27px]">

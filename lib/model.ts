@@ -48,6 +48,9 @@ export type Application = {
 
 export type InvoiceStatus = "paid" | "pending" | "overdue";
 
+/** An optional deduction, such as a venue commission: a percentage of the subtotal or a rand amount. */
+export type DeductionKind = "percent" | "amount";
+
 export type Invoice = {
   id: string;
   invoice_number: string;
@@ -59,6 +62,11 @@ export type Invoice = {
   total: number;
   notes: string | null;
   client_reference: string | null;
+  subtotal: number;
+  deduction_label: string | null;
+  deduction_kind: DeductionKind | null;
+  deduction_value: number | null;
+  deduction_amount: number;
   display_status: InvoiceStatus;
 };
 

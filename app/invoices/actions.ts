@@ -6,7 +6,8 @@ import { db } from "@/lib/supabase";
 
 /*
   Invoice create, edit, delete and paid/unpaid.
-  No VAT: the total is simply the sum of the lines, worked out by the database.
+  No VAT. The database works out the subtotal (sum of the lines), any deduction (such as a venue
+  commission) and the total due.
   Every invoice has a client; the project is optional. With a project, the database takes the
   client from the project. Numbers are given by the database.
 */
@@ -26,6 +27,10 @@ export type InvoiceInput = {
   due_date: string;
   notes: string;
   client_reference: string;
+  /** Optional deduction such as a venue commission. Leave value empty for none. */
+  deduction_label: string;
+  deduction_kind: "percent" | "amount";
+  deduction_value: string;
   lines: InvoiceLineInput[];
 };
 
@@ -34,7 +39,16 @@ export type InvoiceResult = {
   message: string;
   id?: string;
   fieldErrors?: Partial<
-    Record<"client_id" | "project_id" | "issue_date" | "due_date" | "lines", string>
+    Record<
+      | "client_id"
+      | "project_id"
+      | "issue_date"
+      | "due_date"
+      | "lines"
+      | "deduction_label"
+      | "deduction_value",
+      string
+    >
   >;
   lineErrors?: Record<number, string>;
 };
@@ -62,6 +76,18 @@ export async function saveInvoice(input: InvoiceInput): Promise<InvoiceResult> {
   if (!DATE.test(input.due_date)) fieldErrors.due_date = "Enter the due date.";
   else if (DATE.test(input.issue_date) && input.due_date < input.issue_date)
     fieldErrors.due_date = "The due date can't be before the issue date.";
+
+  const deductionValue = input.deduction_value.trim() ? toNumber(input.deduction_value) : null;
+  const deductionLabel = input.deduction_label.trim().slice(0, 80);
+  const deductionKind = input.deduction_kind === "amount" ? "amount" : "percent";
+  if (deductionValue !== null) {
+    if (!Number.isFinite(deductionValue) || deductionValue < 0)
+      fieldErrors.deduction_value =
+        deductionKind === "percent" ? "Enter a percentage, like 30." : "Enter an amount in Rands.";
+    else if (deductionKind === "percent" && deductionValue > 100)
+      fieldErrors.deduction_value = "A percentage can't be more than 100.";
+    if (!deductionLabel) fieldErrors.deduction_label = "Say what the deduction is for.";
+  }
 
   const lines = input.lines
     .map((l, index) => ({
@@ -95,6 +121,9 @@ export async function saveInvoice(input: InvoiceInput): Promise<InvoiceResult> {
     due_date: input.due_date,
     notes: input.notes.trim() || null,
     client_reference: input.client_reference.trim().slice(0, 100) || null,
+    deduction_label: deductionValue === null ? null : deductionLabel,
+    deduction_kind: deductionValue === null ? null : deductionKind,
+    deduction_value: deductionValue === null ? null : Math.round(deductionValue * 100) / 100,
   };
 
   let id = input.id;

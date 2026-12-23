@@ -61,12 +61,12 @@ export async function getInvoices(): Promise<Invoice[]> {
   const { data, error } = await db()
     .from("invoice_overview")
     .select(
-      "id, invoice_number, project_id, client_id, issue_date, due_date, paid_date, total, notes, client_reference, display_status",
+      "id, invoice_number, project_id, client_id, issue_date, due_date, paid_date, total, notes, client_reference, subtotal, deduction_label, deduction_kind, deduction_value, deduction_amount, display_status",
     )
     .order("issue_date", { ascending: false })
     .order("invoice_number", { ascending: false });
   if (error || !data) fail("invoices", error);
-  return (data as Invoice[]).map((i) => ({ ...i, total: Number(i.total) }));
+  return (data as Invoice[]).map(numericInvoice);
 }
 
 /** Everything the screens need in one go, with lookups by id. */
@@ -112,6 +112,17 @@ export async function getInvoiceLines(invoiceIds?: string[]): Promise<InvoiceLin
   }));
 }
 
+/** Postgres numerics arrive as strings; turn the money fields into numbers. */
+function numericInvoice(i: Invoice): Invoice {
+  return {
+    ...i,
+    total: Number(i.total),
+    subtotal: Number(i.subtotal),
+    deduction_amount: Number(i.deduction_amount),
+    deduction_value: i.deduction_value == null ? null : Number(i.deduction_value),
+  };
+}
+
 /** Rob's business details for invoices, or null if they haven't been entered. */
 export async function getBusinessProfile(): Promise<BusinessProfile | null> {
   await connection();
@@ -130,13 +141,13 @@ export async function getInvoiceDetail(id: string) {
   const { data, error } = await db()
     .from("invoice_overview")
     .select(
-      "id, invoice_number, project_id, client_id, issue_date, due_date, paid_date, total, notes, client_reference, display_status",
+      "id, invoice_number, project_id, client_id, issue_date, due_date, paid_date, total, notes, client_reference, subtotal, deduction_label, deduction_kind, deduction_value, deduction_amount, display_status",
     )
     .eq("id", id)
     .maybeSingle();
   if (error) fail("invoice", error);
   if (!data) return null;
-  const invoice = { ...(data as Invoice), total: Number((data as Invoice).total) };
+  const invoice = numericInvoice(data as Invoice);
 
   const [lines, client, project] = await Promise.all([
     getInvoiceLines([id]),
