@@ -29,6 +29,7 @@ import {
   PAYMENT_TERMS_DAYS,
   addDays,
   todayISO,
+  type DeductionKind,
   type Invoice,
   type InvoiceLine,
   type InvoiceStatus,
@@ -376,6 +377,15 @@ const blankLine = (): DraftLine => ({
   unit_price: "",
 });
 
+/** Same sum as the database: a percentage of the subtotal, or a rand amount up to the subtotal. */
+function deductionAmount(subtotal: number, kind: DeductionKind, value: string) {
+  const v = Number(value.replace(/[\s,R%]/gi, ""));
+  if (!value.trim() || !Number.isFinite(v) || v < 0) return 0;
+  return kind === "percent"
+    ? Math.round(subtotal * Math.min(v, 100)) / 100
+    : Math.min(Math.round(v * 100) / 100, subtotal);
+}
+
 function lineAmount(l: InvoiceLineInput) {
   const q = Number(l.quantity.replace(/[\s,]/g, ""));
   const p = Number(l.unit_price.replace(/[\s,R]/gi, ""));
@@ -413,6 +423,14 @@ export function InvoiceForm({
   const [dueTouched, setDueTouched] = useState(!!invoice);
   const [notes, setNotes] = useState(invoice?.notes ?? "");
   const [clientReference, setClientReference] = useState(invoice?.client_reference ?? "");
+  const [deductionLabel, setDeductionLabel] = useState(invoice?.deduction_label ?? "");
+  const [deductionKind, setDeductionKind] = useState<DeductionKind>(
+    invoice?.deduction_kind ?? "percent",
+  );
+  const [deductionValue, setDeductionValue] = useState(
+    invoice?.deduction_value == null ? "" : String(invoice.deduction_value),
+  );
+  const [showDeduction, setShowDeduction] = useState(invoice?.deduction_value != null);
   const [draft, setDraft] = useState<DraftLine[]>(() =>
     lines.length > 0
       ? lines.map((l) => ({
@@ -428,7 +446,9 @@ export function InvoiceForm({
   const [pending, startTransition] = useTransition();
 
   const clientProjects = projects.filter((p) => p.client_id === clientId);
-  const total = draft.reduce((t, l) => t + lineAmount(l), 0);
+  const subtotal = draft.reduce((t, l) => t + lineAmount(l), 0);
+  const deduction = showDeduction ? deductionAmount(subtotal, deductionKind, deductionValue) : 0;
+  const total = subtotal - deduction;
   const errors = result?.fieldErrors ?? {};
   const lineErrors = result?.lineErrors ?? {};
 
@@ -447,6 +467,9 @@ export function InvoiceForm({
         due_date: dueDate,
         notes,
         client_reference: clientReference,
+        deduction_label: showDeduction ? deductionLabel : "",
+        deduction_kind: deductionKind,
+        deduction_value: showDeduction ? deductionValue : "",
         lines: draft.map(({ description, detail, quantity, unit_price }) => ({
           description,
           detail,
@@ -664,11 +687,94 @@ export function InvoiceForm({
         </button>
       </fieldset>
 
-      <div className="flex items-center justify-between rounded-card bg-hero px-4 py-3 text-hero-foreground">
-        <span className="text-sm font-semibold">Total (no VAT)</span>
-        <span className="text-xl font-bold" aria-live="polite">
-          {formatRand(total)}
-        </span>
+      {showDeduction ? (
+        <fieldset className="flex flex-col gap-3 rounded-lg border p-3">
+          <legend className="px-1 text-sm font-semibold">Deduction</legend>
+          <p className="text-sm text-muted-foreground">
+            Taken off the subtotal, for example a venue&apos;s commission. The total due is what is
+            left.
+          </p>
+          <Field
+            label="What it's for"
+            name="deduction_label"
+            required
+            error={errors.deduction_label}
+          >
+            <input
+              id="f-deduction_label"
+              value={deductionLabel}
+              maxLength={80}
+              onChange={(e) => setDeductionLabel(e.target.value)}
+              placeholder="e.g. Venue commission"
+              className={inputClass}
+              {...errorProps("deduction_label", errors.deduction_label)}
+            />
+          </Field>
+          <div className="grid grid-cols-[1fr_auto] items-start gap-2">
+            <Field label="Amount" name="deduction_value" required error={errors.deduction_value}>
+              <input
+                id="f-deduction_value"
+                value={deductionValue}
+                onChange={(e) => setDeductionValue(e.target.value)}
+                inputMode="decimal"
+                placeholder={deductionKind === "percent" ? "e.g. 30" : "e.g. 500"}
+                className={inputClass}
+                {...errorProps("deduction_value", errors.deduction_value)}
+              />
+            </Field>
+            <Field label="As" name="deduction_kind">
+              <select
+                id="f-deduction_kind"
+                value={deductionKind}
+                onChange={(e) => setDeductionKind(e.target.value as DeductionKind)}
+                className={inputClass}
+              >
+                <option value="percent">% of subtotal</option>
+                <option value="amount">Rands</option>
+              </select>
+            </Field>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setShowDeduction(false);
+              setDeductionLabel("");
+              setDeductionValue("");
+            }}
+            className={buttonClass("ghost", "self-start text-danger-fg")}
+          >
+            <X className="size-4" aria-hidden="true" />
+            Remove deduction
+          </button>
+        </fieldset>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setShowDeduction(true)}
+          className={buttonClass("secondary", "self-start")}
+        >
+          <Plus className="size-4" aria-hidden="true" />
+          Add a deduction (e.g. venue commission)
+        </button>
+      )}
+
+      <div className="rounded-card bg-hero px-4 py-3 text-hero-foreground" aria-live="polite">
+        {deduction > 0 && (
+          <>
+            <div className="flex items-center justify-between text-sm">
+              <span>Subtotal</span>
+              <span>{formatRand(subtotal)}</span>
+            </div>
+            <div className="flex items-center justify-between text-sm">
+              <span>Less {deductionLabel.trim() || "deduction"}</span>
+              <span>- {formatRand(deduction)}</span>
+            </div>
+          </>
+        )}
+        <div className="flex items-center justify-between">
+          <span className="text-sm font-semibold">Total due (no VAT)</span>
+          <span className="text-xl font-bold">{formatRand(total)}</span>
+        </div>
       </div>
 
       <Field label="Notes on the invoice" name="notes" hint="Optional, e.g. payment reference.">
