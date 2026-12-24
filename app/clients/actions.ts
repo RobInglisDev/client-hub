@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { requireMember } from "@/lib/auth";
 import { db } from "@/lib/supabase";
 
 /*
@@ -31,6 +32,7 @@ export async function saveClient(
   _prev: ClientFormState,
   formData: FormData,
 ): Promise<ClientFormState> {
+  await requireMember();
   const id = text(formData, "id");
   const values = {
     company_name: text(formData, "company_name"),
@@ -56,7 +58,7 @@ export async function saveClient(
     return { ok: false, message: "Please fix the highlighted fields.", fieldErrors };
   }
 
-  const table = db().from("clients");
+  const table = (await db()).from("clients");
   const { error } = id ? await table.update(values).eq("id", id) : await table.insert(values);
 
   if (error) {
@@ -77,9 +79,10 @@ export async function saveClient(
 }
 
 export async function deleteClient(id: string): Promise<{ ok: boolean; message: string }> {
+  await requireMember();
   if (!id) return { ok: false, message: "No client was chosen." };
 
-  const { error } = await db().from("clients").delete().eq("id", id);
+  const { error } = await (await db()).from("clients").delete().eq("id", id);
   if (error) {
     console.error("Could not delete client:", error.message);
     if (error.code === "23503") {
