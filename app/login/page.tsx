@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Sign in" };
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string; signedout?: string }>;
+  searchParams: Promise<{ next?: string; signedout?: string; confirmed?: string }>;
 }) {
   const params = await searchParams;
   const next = safeBack(params.next) ?? "/";
@@ -22,6 +22,11 @@ export default async function LoginPage({
         <p className="text-sm font-semibold text-primary">{siteName}</p>
         <h1 className="mt-1 text-2xl font-bold">Sign in</h1>
       </div>
+      {params.confirmed && (
+        <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm">
+          Your email is confirmed. Sign in below once your access is switched on.
+        </p>
+      )}
       {params.signedout && (
         <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm">
           You have signed out.

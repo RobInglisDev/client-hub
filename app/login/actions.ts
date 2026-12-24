@@ -1,5 +1,6 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { authClient } from "@/lib/supabase";
 import { safeBack } from "@/lib/nav";
@@ -45,7 +46,15 @@ export async function createLogin(_prev: LoginState, formData: FormData): Promis
   if (password.length < 10)
     return { tone: "error", message: "Use a password of at least 10 characters." };
   const supabase = await authClient();
-  const { data, error } = await supabase.auth.signUp({ email, password });
+  // The confirmation email links back here. This address must be in Supabase's Redirect URLs list,
+  // otherwise Supabase falls back to the project's Site URL (shared with other apps).
+  const h = await headers();
+  const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`;
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password,
+    options: { emailRedirectTo: `${origin}/login?confirmed=1` },
+  });
   if (error) {
     console.error("Could not create login:", error.message);
     return { tone: "error", message: "Could not create the login. Please try again." };
