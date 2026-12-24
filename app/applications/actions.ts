@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import type { AppStatus, AppType } from "@/lib/model";
+import { requireMember } from "@/lib/auth";
 import { db } from "@/lib/supabase";
 
 /*
@@ -54,6 +55,7 @@ export async function saveApplication(
   _prev: ApplicationFormState,
   formData: FormData,
 ): Promise<ApplicationFormState> {
+  await requireMember();
   const id = text(formData, "id");
   const values = {
     name: text(formData, "name"),
@@ -83,7 +85,7 @@ export async function saveApplication(
     return { ok: false, message: "Please fix the highlighted fields.", fieldErrors };
   }
 
-  const table = db().from("applications");
+  const table = (await db()).from("applications");
   const { error } = id ? await table.update(values).eq("id", id) : await table.insert(values);
   if (error) {
     console.error("Could not save application:", error.message);
@@ -110,8 +112,9 @@ export async function saveApplication(
 }
 
 export async function deleteApplication(id: string): Promise<{ ok: boolean; message: string }> {
+  await requireMember();
   if (!id) return { ok: false, message: "No application was chosen." };
-  const { error } = await db().from("applications").delete().eq("id", id);
+  const { error } = await (await db()).from("applications").delete().eq("id", id);
   if (error) {
     console.error("Could not delete application:", error.message);
     return { ok: false, message: "The application could not be deleted. Please try again." };

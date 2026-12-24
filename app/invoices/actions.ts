@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { todayISO } from "@/lib/model";
+import { requireMember } from "@/lib/auth";
 import { db } from "@/lib/supabase";
 
 /*
@@ -68,6 +69,7 @@ function toNumber(value: string) {
 }
 
 export async function saveInvoice(input: InvoiceInput): Promise<InvoiceResult> {
+  await requireMember();
   const fieldErrors: InvoiceResult["fieldErrors"] = {};
   const lineErrors: Record<number, string> = {};
 
@@ -128,28 +130,37 @@ export async function saveInvoice(input: InvoiceInput): Promise<InvoiceResult> {
 
   let id = input.id;
   if (id) {
-    const { error } = await db().from("invoices").update(header).eq("id", id);
+    const { error } = await (await db()).from("invoices").update(header).eq("id", id);
     if (error) return failed("update", error);
-    const { error: clearError } = await db().from("invoice_lines").delete().eq("invoice_id", id);
+    const { error: clearError } = await (
+      await db()
+    )
+      .from("invoice_lines")
+      .delete()
+      .eq("invoice_id", id);
     if (clearError) return failed("update the lines of", clearError);
   } else {
-    const { data, error } = await db().from("invoices").insert(header).select("id").single();
+    const { data, error } = await (
+      await db()
+    )
+      .from("invoices")
+      .insert(header)
+      .select("id")
+      .single();
     if (error || !data) return failed("create", error);
     id = data.id as string;
   }
 
-  const { error: lineError } = await db()
-    .from("invoice_lines")
-    .insert(
-      lines.map((l, i) => ({
-        invoice_id: id,
-        position: i + 1,
-        description: l.description,
-        detail: l.detail || null,
-        quantity: l.quantity,
-        unit_price: l.unit_price,
-      })),
-    );
+  const { error: lineError } = await (await db()).from("invoice_lines").insert(
+    lines.map((l, i) => ({
+      invoice_id: id,
+      position: i + 1,
+      description: l.description,
+      detail: l.detail || null,
+      quantity: l.quantity,
+      unit_price: l.unit_price,
+    })),
+  );
   if (lineError) return failed("save the lines of", lineError);
 
   refresh();
@@ -172,9 +183,12 @@ export async function setInvoicePaid(
   paid: boolean,
   paidDate?: string,
 ): Promise<{ ok: boolean; message: string }> {
+  await requireMember();
   if (!id) return { ok: false, message: "No invoice was chosen." };
   const date = paidDate && DATE.test(paidDate) ? paidDate : todayISO();
-  const { error } = await db()
+  const { error } = await (
+    await db()
+  )
     .from("invoices")
     .update(paid ? { status: "paid", paid_date: date } : { status: "pending", paid_date: null })
     .eq("id", id);
@@ -187,8 +201,9 @@ export async function setInvoicePaid(
 }
 
 export async function deleteInvoice(id: string): Promise<{ ok: boolean; message: string }> {
+  await requireMember();
   if (!id) return { ok: false, message: "No invoice was chosen." };
-  const { error } = await db().from("invoices").delete().eq("id", id);
+  const { error } = await (await db()).from("invoices").delete().eq("id", id);
   if (error) {
     console.error("Could not delete invoice:", error.message);
     return { ok: false, message: "The invoice could not be deleted. Please try again." };

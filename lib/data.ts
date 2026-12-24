@@ -2,6 +2,7 @@ import "server-only";
 
 import { connection } from "next/server";
 import type { BusinessProfile } from "@/lib/business";
+import { requireMember } from "@/lib/auth";
 import { db } from "@/lib/supabase";
 
 export * from "@/lib/model";
@@ -14,7 +15,10 @@ function fail(what: string, error: { message: string } | null): never {
 
 export async function getClientStatuses(): Promise<ClientStatus[]> {
   await connection();
-  const { data, error } = await db()
+  await requireMember();
+  const { data, error } = await (
+    await db()
+  )
     .from("client_statuses")
     .select("code, label, badge, sort_order")
     .eq("is_active", true)
@@ -25,7 +29,10 @@ export async function getClientStatuses(): Promise<ClientStatus[]> {
 
 export async function getClients(): Promise<Client[]> {
   await connection();
-  const { data, error } = await db()
+  await requireMember();
+  const { data, error } = await (
+    await db()
+  )
     .from("clients")
     .select("id, company_name, contact_name, email, phone, status, notes, billing_address")
     .order("company_name");
@@ -35,7 +42,10 @@ export async function getClients(): Promise<Client[]> {
 
 export async function getProjects(): Promise<Project[]> {
   await connection();
-  const { data, error } = await db()
+  await requireMember();
+  const { data, error } = await (
+    await db()
+  )
     .from("projects")
     .select("id, client_id, name, status, due_date, budget, notes, application_id, stage")
     .order("due_date", { ascending: true, nullsFirst: false });
@@ -48,7 +58,10 @@ export async function getProjects(): Promise<Project[]> {
 
 export async function getApplications(): Promise<Application[]> {
   await connection();
-  const { data, error } = await db()
+  await requireMember();
+  const { data, error } = await (
+    await db()
+  )
     .from("applications")
     .select("id, client_id, name, app_type, status, live_url, code_url, go_live_date, notes")
     .order("name");
@@ -58,7 +71,10 @@ export async function getApplications(): Promise<Application[]> {
 
 export async function getInvoices(): Promise<Invoice[]> {
   await connection();
-  const { data, error } = await db()
+  await requireMember();
+  const { data, error } = await (
+    await db()
+  )
     .from("invoice_overview")
     .select(
       "id, invoice_number, project_id, client_id, issue_date, due_date, paid_date, total, notes, client_reference, subtotal, deduction_label, deduction_kind, deduction_value, deduction_amount, display_status",
@@ -97,7 +113,8 @@ export async function getAll() {
 
 export async function getInvoiceLines(invoiceIds?: string[]): Promise<InvoiceLine[]> {
   await connection();
-  let q = db()
+  await requireMember();
+  let q = (await db())
     .from("invoice_lines")
     .select("id, invoice_id, position, description, detail, quantity, unit_price, amount")
     .order("position");
@@ -126,7 +143,10 @@ function numericInvoice(i: Invoice): Invoice {
 /** Rob's business details for invoices, or null if they haven't been entered. */
 export async function getBusinessProfile(): Promise<BusinessProfile | null> {
   await connection();
-  const { data, error } = await db()
+  await requireMember();
+  const { data, error } = await (
+    await db()
+  )
     .from("business_profile")
     .select("name, address, phone, email, bank_name, account_name, account_number, branch_code")
     .maybeSingle();
@@ -137,8 +157,11 @@ export async function getBusinessProfile(): Promise<BusinessProfile | null> {
 /** One invoice with its lines, project and client, or null if it doesn't exist. */
 export async function getInvoiceDetail(id: string) {
   await connection();
+  await requireMember();
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
-  const { data, error } = await db()
+  const { data, error } = await (
+    await db()
+  )
     .from("invoice_overview")
     .select(
       "id, invoice_number, project_id, client_id, issue_date, due_date, paid_date, total, notes, client_reference, subtotal, deduction_label, deduction_kind, deduction_value, deduction_amount, display_status",
@@ -151,13 +174,13 @@ export async function getInvoiceDetail(id: string) {
 
   const [lines, client, project] = await Promise.all([
     getInvoiceLines([id]),
-    db()
+    (await db())
       .from("clients")
       .select("id, company_name, contact_name, email, phone, status, notes, billing_address")
       .eq("id", invoice.client_id)
       .maybeSingle(),
     invoice.project_id
-      ? db()
+      ? (await db())
           .from("projects")
           .select("id, client_id, name, status, due_date, budget, notes, application_id, stage")
           .eq("id", invoice.project_id)
